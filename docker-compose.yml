@@ -24,7 +24,7 @@ services:
   api:
     build: ./backend
     container_name: lexpro-api
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+    command: sh -c "python -m app.migrate && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2"
     env_file:
       - path: ./backend/.env
         required: false

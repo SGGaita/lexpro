@@ -31,6 +31,15 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r requirements-dev.txt
+      - name: Migrations build the models' schema and reverse cleanly
+        env:
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/lexpro_test
+          SECRET_KEY: ci-only-not-secret-ci-only-not-secret-ci-only
+        run: |
+          alembic upgrade head
+          alembic check
+          alembic downgrade base
+          alembic upgrade head
       - run: pytest -q
 
   frontend:

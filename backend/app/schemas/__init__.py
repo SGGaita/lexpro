@@ -1,6 +1,22 @@
-from pydantic import BaseModel, EmailStr, computed_field, field_validator
-from typing import Optional, List
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Annotated, List, Optional
 from datetime import datetime, timezone
+
+from pydantic import BaseModel, BeforeValidator, EmailStr, PlainSerializer, computed_field, field_validator
+
+from app.models import CasePriority, CaseStatus, DocumentType, EventType, InvoiceStatus, KYCStatus
+
+CENT = Decimal("0.01")
+
+
+def _to_money(v):
+    if v is None or isinstance(v, Decimal) and v == v.quantize(CENT):
+        return v
+    return Decimal(str(v)).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+# Exact to the cent inside the app; a plain JSON number on the wire so clients keep working.
+Money = Annotated[Decimal, BeforeValidator(_to_money), PlainSerializer(float, return_type=float, when_used="json")]
 
 
 def _to_naive_utc(v):
@@ -56,7 +72,7 @@ class UserOut(BaseModel):
     role: str
     specialty: Optional[str]
     avatar: Optional[str]
-    billable_rate: float
+    billable_rate: Money
     status: str
     is_active: bool
     is_default_admin: bool = False
@@ -89,14 +105,14 @@ class UserCreate(BaseModel):
     role: str = "Associate"
     specialty: Optional[str] = None
     avatar: Optional[str] = None
-    billable_rate: float = 10000.0
+    billable_rate: Money = Decimal("10000.00")
 
 class UserUpdate(BaseModel):
     name: Optional[str] = None
     phone: Optional[str] = None
     role: Optional[str] = None
     specialty: Optional[str] = None
-    billable_rate: Optional[float] = None
+    billable_rate: Optional[Money] = None
     status: Optional[str] = None
 
 
@@ -115,7 +131,7 @@ class ClientOut(BaseModel):
     country: Optional[str] = None
     status: str
     since: datetime
-    total_billed: Optional[float] = 0.0
+    total_billed: Optional[Money] = Decimal("0.00")
     case_count: Optional[int] = 0
 
     model_config = {"from_attributes": True}
@@ -157,7 +173,7 @@ class CaseOut(BaseModel):
     court: Optional[str]
     status: str
     priority: str
-    fee: float
+    fee: Money
     filed: datetime
     next_hearing: Optional[datetime]
     outcome: Optional[str] = None
@@ -182,9 +198,9 @@ class CaseCreate(BaseModel):
     type: Optional[str] = None
     description: Optional[str] = None
     court: Optional[str] = None
-    status: str = "Active"
-    priority: str = "Medium"
-    fee: float = 0.0
+    status: CaseStatus = CaseStatus.active
+    priority: CasePriority = CasePriority.medium
+    fee: Money = Decimal("0.00")
     next_hearing: Optional[datetime] = None
     outcome: Optional[str] = None
     opposing_party: Optional[str] = None
@@ -200,11 +216,11 @@ class CaseUpdate(BaseModel):
     type: Optional[str] = None
     client_id: Optional[str] = None
     assigned_user_id: Optional[str] = None
-    status: Optional[str] = None
-    priority: Optional[str] = None
+    status: Optional[CaseStatus] = None
+    priority: Optional[CasePriority] = None
     court: Optional[str] = None
     next_hearing: Optional[datetime] = None
-    fee: Optional[float] = None
+    fee: Optional[Money] = None
     description: Optional[str] = None
     outcome: Optional[str] = None
     opposing_party: Optional[str] = None
@@ -270,8 +286,8 @@ class InvoiceItemOut(BaseModel):
     case_id: Optional[str]
     description: Optional[str]
     hours: float
-    rate: float
-    amount: float
+    rate: Money
+    amount: Money
     model_config = {"from_attributes": True}
 
 class InvoiceOut(BaseModel):
@@ -279,8 +295,8 @@ class InvoiceOut(BaseModel):
     tenant_id: str
     client_id: Optional[str]
     number: str
-    amount: float
-    paid: float
+    amount: Money
+    paid: Money
     status: str
     issued: datetime
     due: Optional[datetime]
@@ -300,7 +316,7 @@ class InvoiceItemCreate(BaseModel):
     case_id: Optional[str] = None
     description: Optional[str] = None
     hours: float = 0.0
-    rate: float = 0.0
+    rate: Money = Decimal("0.00")
 
 class InvoiceCreate(BaseModel):
     client_id: Optional[str] = None
@@ -310,8 +326,8 @@ class InvoiceCreate(BaseModel):
     items: List[InvoiceItemCreate] = []
 
 class InvoiceUpdate(BaseModel):
-    status: Optional[str] = None
-    paid: Optional[float] = None
+    status: Optional[InvoiceStatus] = None
+    paid: Optional[Money] = None
     due: Optional[datetime] = None
     notes: Optional[str] = None
 
@@ -342,7 +358,7 @@ class DocumentOut(BaseModel):
 class DocumentCreate(BaseModel):
     case_id: Optional[str] = None
     name: str
-    type: str = "Correspondence"
+    type: DocumentType = DocumentType.correspondence
     size: Optional[str] = None
     tags: Optional[str] = ""
 
@@ -378,10 +394,10 @@ class EventCreate(BaseModel):
     title: str
     date: datetime
     time: Optional[str] = None
-    type: str = "Court Hearing"
+    type: EventType = EventType.court_hearing
     court: Optional[str] = None
     notes: Optional[str] = None
-    priority: str = "Medium"
+    priority: CasePriority = CasePriority.medium
 
     @field_validator("date", mode="after")
     @classmethod
@@ -393,10 +409,10 @@ class EventUpdate(BaseModel):
     lawyer_id: Optional[str] = None
     date: Optional[datetime] = None
     time: Optional[str] = None
-    type: Optional[str] = None
+    type: Optional[EventType] = None
     court: Optional[str] = None
     notes: Optional[str] = None
-    priority: Optional[str] = None
+    priority: Optional[CasePriority] = None
 
     @field_validator("date", mode="after")
     @classmethod
@@ -413,12 +429,12 @@ class TimeEntryOut(BaseModel):
     date: datetime
     description: Optional[str]
     hours: float
-    rate: float
+    rate: Money
     is_billable: bool
     is_billed: bool
     lawyer_name: Optional[str] = None
     client_name: Optional[str] = None
-    amount: Optional[float] = None
+    amount: Optional[Money] = None
 
     model_config = {"from_attributes": True}
 
@@ -428,7 +444,7 @@ class TimeEntryCreate(BaseModel):
     date: Optional[datetime] = None
     description: Optional[str] = None
     hours: float
-    rate: float
+    rate: Money
     is_billable: bool = True
 
 class TimeEntryUpdate(BaseModel):
@@ -446,8 +462,8 @@ class DashboardStats(BaseModel):
     total_staff: int
     pending_invoices: int
     overdue_invoices: int
-    total_revenue: float
-    total_billed: float
+    total_revenue: Money
+    total_billed: Money
     unbilled_hours: float
     upcoming_hearings: int
     collection_rate: float

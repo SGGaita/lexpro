@@ -14,6 +14,23 @@ CSRF = {"X-LexPro-CSRF": "1"}
 PASSWORD = "Correct-Horse-9"
 
 
+def reset_database(url: str) -> None:
+    """Drop everything in the public schema (tables, enum types, alembic_version)."""
+    import asyncio
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    async def go():
+        engine = create_async_engine(url, poolclass=NullPool)
+        try:
+            async with engine.begin() as conn:
+                await conn.exec_driver_sql("DROP SCHEMA public CASCADE")
+                await conn.exec_driver_sql("CREATE SCHEMA public")
+        finally:
+            await engine.dispose()
+    asyncio.run(go())
+
+
 @pytest.fixture(scope="module")
 def env():
     mp = pytest.MonkeyPatch()
@@ -24,6 +41,7 @@ def env():
         mp.setenv(k, v)
     for mod in [m for m in sys.modules if m == "app" or m.startswith("app.")]:
         del sys.modules[mod]
+    reset_database(TEST_DB)  # the app's startup then builds the schema from migrations alone
     main = importlib.import_module("app.main")
     db = importlib.import_module("app.database")
     try:

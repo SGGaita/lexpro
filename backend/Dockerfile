@@ -11,4 +11,7 @@ COPY . .
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Migrate, then serve. Migrations hold a Postgres advisory lock, so several
+# containers starting together is safe.
+ENV RUN_MIGRATIONS_ON_STARTUP=false
+CMD ["sh", "-c", "python -m app.migrate && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]

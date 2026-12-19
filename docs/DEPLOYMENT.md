@@ -51,5 +51,19 @@ The database is hosted PostgreSQL (Neon, added from the Vercel Marketplace). Doc
 
 - Sign-in sets two httpOnly cookies: `lexpro_access` (15 min, path `/api`) and `lexpro_refresh` (14 days, path `/api/v1/auth`, rotated on every use). Both are `Secure` outside development and `SameSite=Lax`. No token is ever readable from JavaScript.
 - Every state-changing request must send `X-LexPro-CSRF: 1`; `lib/api.js` does this.
-- New tables `refresh_tokens`, `user_mfa` and `auth_throttle` are created at startup by `create_all` until Alembic lands (#4).
 - Admins, Senior Partners and Partners must set up two-step verification before using the app. A firm admin can reset a colleague's two-step verification from the Staff page.
+
+## Database migrations (issue #4)
+
+Schema changes go through Alembic (`backend/migrations`). Nothing calls `create_all` any more.
+
+- **Vercel:** the API applies pending migrations when an instance starts (`RUN_MIGRATIONS_ON_STARTUP=true`, the default). A Postgres transaction-level advisory lock lets only one instance migrate at a time, and it works through Neon's pooled endpoint. Once the schema is current this costs one query per cold start.
+- **Docker:** the container runs `python -m app.migrate` before `uvicorn` and sets `RUN_MIGRATIONS_ON_STARTUP=false`.
+- **Databases created before migrations** (tables, but no `alembic_version`) are stamped at the baseline `0001` automatically, then upgraded.
+- **New migration:** change the models, then `cd backend && alembic revision --autogenerate -m "what changed"`, read the generated file, and commit it. CI runs upgrade → `alembic check` → downgrade → upgrade on every PR.
+
+Money columns are `NUMERIC(14,2)` (exact to the cent); the API still sends plain JSON numbers.
+
+## Lists and paging
+
+Every list endpoint takes `skip` and `limit` (default 100, max 500) and returns the total in the `X-Total-Count` header. Each list runs a fixed number of queries, whatever the number of rows.

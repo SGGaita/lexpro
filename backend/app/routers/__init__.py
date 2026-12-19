@@ -3,18 +3,20 @@ All resource routers — one file for brevity.
 Each router is a separate APIRouter and registered individually in main.py.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status, Query, UploadFile, File, Form
+from fastapi import APIRouter, Depends, HTTPException, status, Query, Response, UploadFile, File, Form
 from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from typing import Optional, List
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 
 from app.database import get_db
 from app.models import (
     User, Tenant, Client, Case, Invoice, InvoiceItem,
-    Document, CalendarEvent, TimeEntry, CaseStatus, StorageConfig, UserRole
+    Document, CalendarEvent, TimeEntry, CaseStatus, CasePriority, InvoiceStatus, DocumentType,
+    StorageConfig, UserRole,
 )
 from sqlalchemy import update as sa_update
 from app.models import gen_uuid
@@ -30,6 +32,8 @@ from app.schemas import (
 from app.auth.permissions import Perm, has_permission, require_permission
 from app.auth.deps import get_current_user, get_current_tenant
 from app.auth.jwt import hash_password
+from app.money import line_amount
+from app.pagination import Page, page_params, paginate
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -47,26 +51,30 @@ clients_router = APIRouter(prefix="/clients", tags=["Clients"])
 
 @clients_router.get("", response_model=List[ClientOut], dependencies=[Depends(require_permission(Perm.CLIENTS_VIEW))])
 async def list_clients(
+    response: Response,
     search: Optional[str] = None,
     type: Optional[str] = None,
+    page: Page = Depends(page_params),
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
-    q = select(Client).where(Client.tenant_id == tenant.id)
+    case_counts = (select(Case.client_id, func.count(Case.id).label("n"))
+                   .where(Case.tenant_id == tenant.id).group_by(Case.client_id).subquery())
+    billed = (select(Invoice.client_id, func.sum(Invoice.amount).label("total"))
+              .where(Invoice.tenant_id == tenant.id).group_by(Invoice.client_id).subquery())
+    q = (select(Client, func.coalesce(case_counts.c.n, 0), func.coalesce(billed.c.total, 0))
+         .outerjoin(case_counts, case_counts.c.client_id == Client.id)
+         .outerjoin(billed, billed.c.client_id == Client.id)
+         .where(Client.tenant_id == tenant.id))
     if search:
         q = q.where(Client.name.ilike(f"%{search}%") | Client.contact.ilike(f"%{search}%"))
     if type:
         q = q.where(Client.type == type)
-    result = await db.execute(q.order_by(Client.name))
-    clients = result.scalars().all()
-
+    rows = await paginate(db, q.order_by(Client.name, Client.id), page, response)
     out = []
-    for c in clients:
-        case_count = await db.scalar(select(func.count(Case.id)).where(Case.client_id == c.id))
-        total_billed = await db.scalar(select(func.coalesce(func.sum(Invoice.amount), 0)).where(Invoice.client_id == c.id)) or 0
-        d = ClientOut.model_validate(c)
-        d.case_count = case_count or 0
-        d.total_billed = total_billed
+    for client, case_count, total_billed in rows:
+        d = ClientOut.model_validate(client)
+        d.case_count, d.total_billed = case_count, total_billed
         out.append(d)
     return out
 
@@ -136,6 +144,20 @@ async def delete_client(
 
 cases_router = APIRouter(prefix="/cases", tags=["Cases"])
 
+def _cases_query(tenant_id: str):
+    """Cases with client and assignee names in one query."""
+    return (select(Case, Client.name, User.name)
+            .outerjoin(Client, Client.id == Case.client_id)
+            .outerjoin(User, User.id == Case.assigned_user_id)
+            .where(Case.tenant_id == tenant_id))
+
+
+def _case_out(case: Case, client_name, assignee) -> CaseOut:
+    d = CaseOut.model_validate(case)
+    d.client_name, d.assigned_to = client_name, assignee
+    return d
+
+
 async def _enrich_case(case: Case, db: AsyncSession) -> CaseOut:
     d = CaseOut.model_validate(case)
     if case.client_id:
@@ -148,21 +170,26 @@ async def _enrich_case(case: Case, db: AsyncSession) -> CaseOut:
 
 @cases_router.get("", response_model=List[CaseOut], dependencies=[Depends(require_permission(Perm.CASES_VIEW))])
 async def list_cases(
+    response: Response,
     search: Optional[str] = None,
-    status: Optional[str] = None,
-    priority: Optional[str] = None,
+    status: Optional[CaseStatus] = None,
+    priority: Optional[CasePriority] = None,
+    client_id: Optional[str] = None,
+    page: Page = Depends(page_params),
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
-    q = select(Case).where(Case.tenant_id == tenant.id)
+    q = _cases_query(tenant.id)
     if search:
         q = q.where(Case.title.ilike(f"%{search}%") | Case.case_no.ilike(f"%{search}%"))
     if status:
         q = q.where(Case.status == status)
     if priority:
         q = q.where(Case.priority == priority)
-    result = await db.execute(q.order_by(Case.filed.desc()))
-    return [await _enrich_case(c, db) for c in result.scalars().all()]
+    if client_id:
+        q = q.where(Case.client_id == client_id)
+    rows = await paginate(db, q.order_by(Case.filed.desc(), Case.id), page, response)
+    return [_case_out(*row) for row in rows]
 
 @cases_router.get("/{case_id}", response_model=CaseOut, dependencies=[Depends(require_permission(Perm.CASES_VIEW))])
 async def get_case(
@@ -236,16 +263,29 @@ async def _enrich_invoice(inv: Invoice, db: AsyncSession) -> InvoiceOut:
 
 @billing_router.get("", response_model=List[InvoiceOut], dependencies=[Depends(require_permission(Perm.BILLING_VIEW))])
 async def list_invoices(
-    status: Optional[str] = None,
+    response: Response,
+    status: Optional[InvoiceStatus] = None,
+    client_id: Optional[str] = None,
+    page: Page = Depends(page_params),
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
     from sqlalchemy.orm import selectinload
-    q = select(Invoice).where(Invoice.tenant_id == tenant.id).options(selectinload(Invoice.items))
+    q = (select(Invoice, Client.name)
+         .outerjoin(Client, Client.id == Invoice.client_id)
+         .where(Invoice.tenant_id == tenant.id)
+         .options(selectinload(Invoice.items)))  # one extra query for all items on the page
     if status:
         q = q.where(Invoice.status == status)
-    result = await db.execute(q.order_by(Invoice.issued.desc()))
-    return [await _enrich_invoice(i, db) for i in result.scalars().all()]
+    if client_id:
+        q = q.where(Invoice.client_id == client_id)
+    rows = await paginate(db, q.order_by(Invoice.issued.desc(), Invoice.id), page, response)
+    out = []
+    for inv, client_name in rows:
+        d = InvoiceOut.model_validate(inv)
+        d.client_name = client_name
+        out.append(d)
+    return out
 
 @billing_router.post("", response_model=InvoiceOut, status_code=201, dependencies=[Depends(require_permission(Perm.BILLING_CREATE))])
 async def create_invoice(
@@ -255,9 +295,9 @@ async def create_invoice(
 ):
     items_data = body.model_dump(exclude={"items"})
     invoice = Invoice(tenant_id=tenant.id, **items_data)
-    total = 0.0
+    total = Decimal("0.00")
     for item_data in body.items:
-        amount = item_data.hours * item_data.rate
+        amount = line_amount(item_data.hours, item_data.rate)
         total += amount
         item = InvoiceItem(amount=amount, **item_data.model_dump())
         invoice.items.append(item)
@@ -283,9 +323,9 @@ async def update_invoice(
     # Auto-update status based on paid amount
     if body.paid is not None:
         if invoice.paid >= invoice.amount:
-            invoice.status = "paid"
+            invoice.status = InvoiceStatus.paid
         elif invoice.paid > 0:
-            invoice.status = "partial"
+            invoice.status = InvoiceStatus.partial
     await db.flush()
     await db.refresh(invoice)
     return await _enrich_invoice(invoice, db)
@@ -320,29 +360,38 @@ async def _get_storage(tenant_id: str, db: AsyncSession) -> Optional[StorageConf
 
 @documents_router.get("", response_model=List[DocumentOut], dependencies=[Depends(require_permission(Perm.DOCUMENTS_VIEW))])
 async def list_documents(
+    response: Response,
     search: Optional[str] = None,
-    type: Optional[str] = None,
+    type: Optional[DocumentType] = None,
     case_id: Optional[str] = None,
+    page: Page = Depends(page_params),
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
-    q = select(Document).where(Document.tenant_id == tenant.id)
+    q = (select(Document, Case.title, Client.name, User.name)
+         .outerjoin(Case, Case.id == Document.case_id)
+         .outerjoin(Client, Client.id == Case.client_id)
+         .outerjoin(User, User.id == Document.uploaded_by_id)
+         .where(Document.tenant_id == tenant.id))
     if search:
         q = q.where(Document.name.ilike(f"%{search}%") | Document.tags.ilike(f"%{search}%"))
     if type:
         q = q.where(Document.type == type)
     if case_id:
         q = q.where(Document.case_id == case_id)
-    result = await db.execute(q.order_by(Document.uploaded_at.desc()))
-    docs = result.scalars().all()
-    return [await _enrich_doc(doc, db) for doc in docs]
-
+    rows = await paginate(db, q.order_by(Document.uploaded_at.desc(), Document.id), page, response)
+    out = []
+    for doc, case_title, client_name, uploader in rows:
+        d = DocumentOut.model_validate(doc)
+        d.case_title, d.client_name, d.uploaded_by = case_title, client_name, uploader
+        out.append(d)
+    return out
 
 @documents_router.post("/upload", response_model=DocumentOut, status_code=201, dependencies=[Depends(require_permission(Perm.DOCUMENTS_UPLOAD))])
 async def upload_document(
     file: UploadFile = File(...),
     name: Optional[str] = Form(None),
-    type: str = Form("Correspondence"),
+    type: DocumentType = Form(DocumentType.correspondence),
     case_id: Optional[str] = Form(None),
     tags: str = Form(""),
     current_user: User = Depends(get_current_user),
@@ -455,25 +504,23 @@ calendar_router = APIRouter(prefix="/calendar", tags=["Calendar"])
 
 @calendar_router.get("", response_model=List[EventOut], dependencies=[Depends(require_permission(Perm.CALENDAR_VIEW))])
 async def list_events(
+    response: Response,
     upcoming_only: bool = False,
+    page: Page = Depends(page_params),
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
-    q = select(CalendarEvent).where(CalendarEvent.tenant_id == tenant.id)
+    q = (select(CalendarEvent, User.name, Case.title)
+         .outerjoin(User, User.id == CalendarEvent.lawyer_id)
+         .outerjoin(Case, Case.id == CalendarEvent.case_id)
+         .where(CalendarEvent.tenant_id == tenant.id))
     if upcoming_only:
         q = q.where(CalendarEvent.date >= datetime.utcnow())
-    result = await db.execute(q.order_by(CalendarEvent.date.asc()))
-    events = result.scalars().all()
-
+    rows = await paginate(db, q.order_by(CalendarEvent.date.asc(), CalendarEvent.id), page, response)
     out = []
-    for e in events:
-        d = EventOut.model_validate(e)
-        if e.lawyer_id:
-            r = await db.execute(select(User.name).where(User.id == e.lawyer_id))
-            d.lawyer_name = r.scalar_one_or_none()
-        if e.case_id:
-            r = await db.execute(select(Case.title).where(Case.id == e.case_id))
-            d.case_title = r.scalar_one_or_none()
+    for event, lawyer_name, case_title in rows:
+        d = EventOut.model_validate(event)
+        d.lawyer_name, d.case_title = lawyer_name, case_title
         out.append(d)
     return out
 
@@ -578,15 +625,17 @@ async def _admin_count(db: AsyncSession, tenant_id: str) -> int:
 
 @staff_router.get("", response_model=List[UserOut], dependencies=[Depends(require_permission(Perm.STAFF_VIEW))])
 async def list_staff(
+    response: Response,
     role: Optional[str] = None,
+    page: Page = Depends(page_params),
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
     q = select(User).where(User.tenant_id == tenant.id)
     if role:
-        q = q.where(User.role == role)
-    result = await db.execute(q.order_by(User.name))
-    return [UserOut.model_validate(u) for u in result.scalars().all()]
+        q = q.where(User.role == _parse_role(role))
+    rows = await paginate(db, q.order_by(User.name, User.id), page, response)
+    return [UserOut.model_validate(u) for (u,) in rows]
 
 @staff_router.post("", response_model=UserOut, status_code=201, dependencies=[Depends(require_permission(Perm.STAFF_MANAGE))])
 async def create_staff(
@@ -687,9 +736,12 @@ time_router = APIRouter(prefix="/time", tags=["Time Tracking"])
 
 @time_router.get("", response_model=List[TimeEntryOut])
 async def list_time_entries(
+    response: Response,
     billable: Optional[bool] = None,
     billed: Optional[bool] = None,
     user_id: Optional[str] = None,
+    case_id: Optional[str] = None,
+    page: Page = Depends(page_params),
     current_user: User = Depends(get_current_user),
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
@@ -700,31 +752,32 @@ async def list_time_entries(
         user_id = current_user.id  # people who only record their own time see only their own
     else:
         raise HTTPException(status_code=403, detail=f"Your role ({current_user.role.value}) can't view time entries.")
-    q = select(TimeEntry).where(TimeEntry.tenant_id == tenant.id)
+    q = (select(TimeEntry, User.name, Client.name)
+         .outerjoin(User, User.id == TimeEntry.user_id)
+         .outerjoin(Case, Case.id == TimeEntry.case_id)
+         .outerjoin(Client, Client.id == Case.client_id)
+         .where(TimeEntry.tenant_id == tenant.id))
     if billable is not None:
         q = q.where(TimeEntry.is_billable == billable)
     if billed is not None:
         q = q.where(TimeEntry.is_billed == billed)
     if user_id:
         q = q.where(TimeEntry.user_id == user_id)
-    result = await db.execute(q.order_by(TimeEntry.date.desc()))
-    entries = result.scalars().all()
-
+    if case_id:
+        q = q.where(TimeEntry.case_id == case_id)
+    rows = await paginate(db, q.order_by(TimeEntry.date.desc(), TimeEntry.id), page, response)
     out = []
-    for e in entries:
-        d = TimeEntryOut.model_validate(e)
-        d.amount = e.hours * e.rate
-        if e.user_id:
-            r = await db.execute(select(User.name).where(User.id == e.user_id))
-            d.lawyer_name = r.scalar_one_or_none()
-        if e.case_id:
-            r = await db.execute(select(Case).where(Case.id == e.case_id))
-            case = r.scalar_one_or_none()
-            if case and case.client_id:
-                r2 = await db.execute(select(Client.name).where(Client.id == case.client_id))
-                d.client_name = r2.scalar_one_or_none()
+    for entry, lawyer_name, client_name in rows:
+        d = _time_out(entry)
+        d.lawyer_name, d.client_name = lawyer_name, client_name
         out.append(d)
     return out
+
+
+def _time_out(entry: TimeEntry) -> TimeEntryOut:
+    d = TimeEntryOut.model_validate(entry)
+    d.amount = line_amount(entry.hours, entry.rate)
+    return d
 
 @time_router.post("", response_model=TimeEntryOut, status_code=201, dependencies=[Depends(require_permission(Perm.TIME_RECORD))])
 async def create_time_entry(
@@ -740,9 +793,7 @@ async def create_time_entry(
     db.add(entry)
     await db.flush()
     await db.refresh(entry)
-    d = TimeEntryOut.model_validate(entry)
-    d.amount = entry.hours * entry.rate
-    return d
+    return _time_out(entry)
 
 @time_router.put("/{entry_id}", response_model=TimeEntryOut, dependencies=[Depends(require_permission(Perm.TIME_RECORD))])
 async def update_time_entry(
@@ -762,9 +813,7 @@ async def update_time_entry(
         setattr(entry, k, v)
     await db.flush()
     await db.refresh(entry)
-    d = TimeEntryOut.model_validate(entry)
-    d.amount = entry.hours * entry.rate
-    return d
+    return _time_out(entry)
 
 @time_router.delete("/{entry_id}", status_code=204, dependencies=[Depends(require_permission(Perm.TIME_RECORD))])
 async def delete_time_entry(

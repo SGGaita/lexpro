@@ -1,9 +1,13 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from sqlalchemy import (
     Boolean, Float, Text, DateTime, ForeignKey, Integer, BigInteger,
-    Enum as SAEnum, UniqueConstraint, String
+    Enum as SAEnum, UniqueConstraint, String, Numeric
 )
+
+# Kenya shillings (and other currencies) to the cent. Never Float for money.
+Money = Numeric(14, 2)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
 from app.database import Base
@@ -135,7 +139,7 @@ class User(Base):
     role: Mapped[UserRole] = mapped_column(SAEnum(UserRole), default=UserRole.associate)
     specialty: Mapped[str] = mapped_column(String(200), nullable=True)
     avatar: Mapped[str] = mapped_column(String(10), nullable=True)
-    billable_rate: Mapped[float] = mapped_column(Float, default=10000.0)
+    billable_rate: Mapped[Decimal] = mapped_column(Money, default=Decimal("10000.00"))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_default_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(50), default="Active")
@@ -238,7 +242,7 @@ class Case(Base):
     court: Mapped[str] = mapped_column(String(200), nullable=True)
     status: Mapped[CaseStatus] = mapped_column(SAEnum(CaseStatus), default=CaseStatus.active)
     priority: Mapped[CasePriority] = mapped_column(SAEnum(CasePriority), default=CasePriority.medium)
-    fee: Mapped[float] = mapped_column(Float, default=0.0)
+    fee: Mapped[Decimal] = mapped_column(Money, default=Decimal("0.00"))
     filed: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     next_hearing: Mapped[datetime] = mapped_column(DateTime, nullable=True)
     outcome: Mapped[str] = mapped_column(Text, nullable=True)
@@ -266,8 +270,8 @@ class Invoice(Base):
     client_id: Mapped[str] = uuid_fk("clients.id", nullable=True, ondelete="SET NULL")
 
     number: Mapped[str] = mapped_column(String(100), nullable=False)
-    amount: Mapped[float] = mapped_column(Float, default=0.0)
-    paid: Mapped[float] = mapped_column(Float, default=0.0)
+    amount: Mapped[Decimal] = mapped_column(Money, default=Decimal("0.00"))
+    paid: Mapped[Decimal] = mapped_column(Money, default=Decimal("0.00"))
     status: Mapped[InvoiceStatus] = mapped_column(SAEnum(InvoiceStatus), default=InvoiceStatus.pending)
     issued: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     due: Mapped[datetime] = mapped_column(DateTime, nullable=True)
@@ -289,8 +293,8 @@ class InvoiceItem(Base):
 
     description: Mapped[str] = mapped_column(String(500), nullable=True)
     hours: Mapped[float] = mapped_column(Float, default=0.0)
-    rate: Mapped[float] = mapped_column(Float, default=0.0)
-    amount: Mapped[float] = mapped_column(Float, default=0.0)
+    rate: Mapped[Decimal] = mapped_column(Money, default=Decimal("0.00"))
+    amount: Mapped[Decimal] = mapped_column(Money, default=Decimal("0.00"))
 
     # Relationships
     invoice: Mapped["Invoice"] = relationship("Invoice", back_populates="items")
@@ -357,7 +361,7 @@ class TimeEntry(Base):
     date: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     description: Mapped[str] = mapped_column(Text, nullable=True)
     hours: Mapped[float] = mapped_column(Float, nullable=False)
-    rate: Mapped[float] = mapped_column(Float, nullable=False)
+    rate: Mapped[Decimal] = mapped_column(Money, nullable=False)
     is_billable: Mapped[bool] = mapped_column(Boolean, default=True)
     is_billed: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
