@@ -33,3 +33,7 @@ Thumbs.db
 # Stray zero-byte files created by mistyped shell commands
 /curl
 /docker
+
+.coverage
+coverage.xml
+htmlcov/

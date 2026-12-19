@@ -1,0 +1,10 @@
+[run]
+source = app
+concurrency = thread, greenlet
+omit =
+    app/seed.py
+    app/scripts/*
+
+[report]
+skip_empty = true
+show_missing = false

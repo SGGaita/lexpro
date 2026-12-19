@@ -366,7 +366,7 @@ function EditDialog({ open, onClose, client, onSaved }) {
   const [loading, setLoading] = useState(false);
   const [error, setError]   = useState(null);
 
-  useMemo(() => {
+  useEffect(() => {
     if (open && client) {
       setForm({ ...client, industries: toIndustryArr(client.industry), country: client.country || "" });
       setError(null);

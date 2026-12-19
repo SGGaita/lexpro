@@ -5,11 +5,11 @@ ENABLE_ADMIN_ROUTES=true (see app/main.py), and re-check that at call time.
 """
 
 from fastapi import APIRouter, HTTPException
-from app.config import settings
-from app.database import engine, Base
 
 # Import all models so their metadata is registered before create_all
 import app.models  # noqa: F401
+from app.config import settings
+from app.database import Base, engine
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 

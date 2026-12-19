@@ -1,17 +1,29 @@
+import enum
 import uuid
 from datetime import datetime
 from decimal import Decimal
+
 from sqlalchemy import (
-    Boolean, Float, Text, DateTime, ForeignKey, Integer, BigInteger,
-    Enum as SAEnum, UniqueConstraint, String, Numeric, Index
+    BigInteger,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
 )
+from sqlalchemy import Enum as SAEnum
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.database import Base
 
 # Kenya shillings (and other currencies) to the cent. Never Float for money.
 Money = Numeric(14, 2)
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.dialects.postgresql import JSONB, UUID
-from app.database import Base
-import enum
 
 
 def gen_uuid() -> str:

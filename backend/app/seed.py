@@ -6,14 +6,28 @@ Run:  python -m app.seed
 """
 import asyncio
 from datetime import datetime
-from app.database import engine, AsyncSessionLocal, Base
-from app.models import (
-    Tenant, User, Client, Case, Invoice, InvoiceItem,
-    Document, CalendarEvent, TimeEntry,
-    TenantPlan, UserRole, ClientType, CaseStatus, CasePriority,
-    InvoiceStatus, DocumentType, EventType,
-)
+
 from app.auth.jwt import hash_password
+from app.database import AsyncSessionLocal, Base, engine
+from app.models import (
+    CalendarEvent,
+    Case,
+    CasePriority,
+    CaseStatus,
+    Client,
+    ClientType,
+    Document,
+    DocumentType,
+    EventType,
+    Invoice,
+    InvoiceItem,
+    InvoiceStatus,
+    Tenant,
+    TenantPlan,
+    TimeEntry,
+    User,
+    UserRole,
+)
 
 
 async def seed():

@@ -1,22 +1,29 @@
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+import app.audit  # noqa: F401 — registers the audit flush hook
+import app.models  # noqa: F401 — registers all model metadata
 from app.config import settings
 from app.migrate import run_migrations
-import app.models  # noqa: F401 — registers all model metadata
-import app.audit  # noqa: F401 — registers the audit flush hook
+from app.routers import (
+    billing_router,
+    calendar_router,
+    cases_router,
+    clients_router,
+    documents_router,
+    staff_router,
+    time_router,
+)
+from app.routers.admin import router as admin_router
+from app.routers.audit import router as audit_router
 from app.routers.auth import router as auth_router
 from app.routers.dashboard import router as dashboard_router
-from app.routers.onboarding import router as onboarding_router
-from app.routers.admin import router as admin_router
-from app.routers import (
-    clients_router, cases_router, billing_router,
-    documents_router, calendar_router, staff_router, time_router,
-)
-from app.routers.settings import router as settings_router
 from app.routers.gcal import router as gcal_router
 from app.routers.kyc import router as kyc_router
-from app.routers.audit import router as audit_router
+from app.routers.onboarding import router as onboarding_router
+from app.routers.settings import router as settings_router
 
 
 @asynccontextmanager

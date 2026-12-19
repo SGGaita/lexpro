@@ -256,7 +256,7 @@ function EditDialog({ open, onClose, kase, clients, staff, onSaved }) {
   const [error, setError]         = useState(null);
   const [conflicts, setConflicts] = useState(null);
 
-  useMemo(() => {
+  useEffect(() => {
     if (open && kase) {
       setForm({
         title: kase.title || "", case_no: kase.case_no || "",

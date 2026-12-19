@@ -67,11 +67,6 @@ export function AppProvider({ children }) {
     };
   }, [clearSession, router]);
 
-  useEffect(() => {
-    if (!isAuthenticated || mfaSetupRequired) return;
-    refreshAll();
-  }, [isAuthenticated, mfaSetupRequired]);
-
   // What the signed-in user's role allows (see docs/permissions.md).
   const can = useCallback((perm) => permissions.includes(perm), [permissions]);
 
@@ -107,6 +102,11 @@ export function AppProvider({ children }) {
       console.error("Failed to load data:", err);
     }
   }, [permissions]);
+
+  useEffect(() => {
+    if (!isAuthenticated || mfaSetupRequired) return;
+    refreshAll();
+  }, [isAuthenticated, mfaSetupRequired, refreshAll]);
 
   // Returns the API's answer: status "ok" (signed in), "select_firm" or "mfa_required".
   const login = async (email, password, tenantId) => {

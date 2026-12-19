@@ -3,8 +3,7 @@ default postgresql+asyncpg://postgres:postgres@localhost:5432/lexpro_test."""
 from datetime import timedelta
 
 from cryptography.fernet import Fernet
-
-from dbkit import CSRF, PASSWORD, env, ctx, make_firm, login, totp_code, roles  # noqa: F401
+from dbkit import CSRF, PASSWORD, ctx, env, login, make_firm, roles, totp_code  # noqa: F401
 
 # ── Cookies, CSRF ─────────────────────────────────────────────────────────────
 
@@ -130,6 +129,7 @@ def test_refresh_rotates_and_reuse_revokes_family(ctx):
     # Push the old token's revocation outside the concurrent-tab grace period, then replay it.
     async def age():
         from sqlalchemy import update
+
         from app.auth.sessions import utcnow
         m = ctx["models"]
         async with ctx["db"].AsyncSessionLocal() as s:

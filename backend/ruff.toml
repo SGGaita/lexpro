@@ -1,0 +1,18 @@
+target-version = "py312"
+line-length = 120
+extend-exclude = ["migrations/versions"]
+
+[lint]
+# Pyflakes (real bugs: undefined names, unused imports/variables), pycodestyle errors,
+# bugbear (likely bugs) and import sorting.
+select = ["F", "E", "B", "I"]
+ignore = [
+    "E501",   # long lines: formatting, not correctness
+    "E712",   # `== True` is how SQLAlchemy filters on booleans
+    "B008",   # FastAPI's Depends()/Query() in defaults is the intended pattern
+    "B904",   # raise ... from err inside except: adopt gradually
+]
+
+[lint.per-file-ignores]
+"app/main.py" = ["E402"]
+"tests/*" = ["F811"]   # pytest fixtures are imported by name into each test module
