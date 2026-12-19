@@ -1,6 +1,5 @@
 """Firm A can never read, change, delete or link to firm B's data, on any router (issue #6)."""
 import pytest
-
 from dbkit import CSRF, ctx, env, two_firms  # noqa: F401
 
 SECRET_STRINGS = ["Beta Secret Client", "Beta Secret Matter", "beta-secret.pdf", "Beta hearing", "Beta work", "BETA-1"]
