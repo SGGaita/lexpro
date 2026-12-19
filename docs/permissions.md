@@ -34,6 +34,7 @@ Roles marked ✓ have the permission.
 | Manage staff and their access | `staff.manage` | ✓ |  |  |  |  |  |  |  |
 | View firm settings | `settings.view` | ✓ | ✓ | ✓ |  |  |  |  |  |
 | Change firm settings, storage, integrations | `settings.manage` | ✓ |  |  |  |  |  |  |  |
+| View and export the audit log | `audit.view` | ✓ |  |  |  |  |  |  | ✓ |
 
 ## Notes
 
@@ -41,3 +42,4 @@ Roles marked ✓ have the permission.
 - **Two-step verification** is required for Admin, Senior Partner and Partner (see `MFA_REQUIRED_ROLES`).
 - **Last admin:** a firm can't remove or demote its only Admin.
 - Accounts and Compliance are back-office roles: they can read the practice but not change matters.
+- **Audit log** is read-only for everyone, including Admin; the database rejects edits and deletes.

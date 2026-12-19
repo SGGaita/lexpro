@@ -80,6 +80,30 @@ async function request(method, path, body = null) {
   return res.json();
 }
 
+// Like request(), but also returns the X-Total-Count header from a paged list.
+async function requestPage(path) {
+  const res = await send(path);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Request failed" }));
+    throw new ApiError(typeof err.detail === "string" ? err.detail : `HTTP ${res.status}`, res.status);
+  }
+  return { items: await res.json(), total: Number(res.headers.get("X-Total-Count") || 0) };
+}
+
+async function downloadFile(path, fallbackName) {
+  const res = await send(path);
+  if (!res.ok) throw new ApiError("Download failed", res.status);
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "")?.[1] || fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+const clean = (params) => Object.fromEntries(Object.entries(params).filter(([, v]) => v !== "" && v != null));
+
 const api = {
   // Onboarding (public — no auth required)
   onboarding: {
@@ -211,6 +235,12 @@ const api = {
     update: (clientId, data) => request("PUT", `/kyc/${clientId}`, data),
     verify: (clientId)       => request("POST", `/kyc/${clientId}/verify`),
     reject: (clientId)       => request("POST", `/kyc/${clientId}/reject`),
+  },
+
+  // Audit log (read-only)
+  audit: {
+    list: (params = {}) => requestPage(`/audit?${new URLSearchParams(clean(params))}`),
+    exportCsv: (params = {}) => downloadFile(`/audit/export.csv?${new URLSearchParams(clean(params))}`, "lexpro-audit.csv"),
   },
 
   // Conflict check

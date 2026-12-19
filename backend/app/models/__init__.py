@@ -3,13 +3,13 @@ from datetime import datetime
 from decimal import Decimal
 from sqlalchemy import (
     Boolean, Float, Text, DateTime, ForeignKey, Integer, BigInteger,
-    Enum as SAEnum, UniqueConstraint, String, Numeric
+    Enum as SAEnum, UniqueConstraint, String, Numeric, Index
 )
 
 # Kenya shillings (and other currencies) to the cent. Never Float for money.
 Money = Numeric(14, 2)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from app.database import Base
 import enum
 
@@ -445,3 +445,33 @@ class StorageConfig(Base):
 
     # Relationships
     tenant: Mapped["Tenant"] = relationship("Tenant", back_populates="storage_config")
+
+
+# ─── Audit log ────────────────────────────────────────────────────────────────
+
+class AuditEvent(Base):
+    """Append-only record of who did what to which record (issue #5).
+
+    No foreign keys on purpose: events must outlive the rows, users and firms they
+    describe. A database trigger rejects UPDATE and DELETE on this table.
+    """
+    __tablename__ = "audit_events"
+
+    id: Mapped[str] = uuid_pk()
+    tenant_id: Mapped[str] = mapped_column(UUID(as_uuid=False), nullable=False)
+    user_id: Mapped[str] = mapped_column(UUID(as_uuid=False), nullable=True)
+    user_name: Mapped[str] = mapped_column(String(200), nullable=True)   # as it was at the time
+    action: Mapped[str] = mapped_column(String(20), nullable=False)      # create|update|delete|view|download
+    entity_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    entity_id: Mapped[str] = mapped_column(String(64), nullable=True)
+    entity_label: Mapped[str] = mapped_column(String(300), nullable=True)
+    changes: Mapped[dict] = mapped_column(JSONB, nullable=True)          # {field: [before, after]}
+    ip_address: Mapped[str] = mapped_column(String(64), nullable=True)
+    user_agent: Mapped[str] = mapped_column(String(300), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+    __table_args__ = (
+        Index("ix_audit_events_tenant_created", "tenant_id", "created_at"),
+        Index("ix_audit_events_tenant_entity", "tenant_id", "entity_type", "entity_id"),
+        Index("ix_audit_events_tenant_user", "tenant_id", "user_id"),
+    )

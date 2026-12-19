@@ -32,6 +32,7 @@ from app.schemas import (
 from app.auth.permissions import Perm, has_permission, require_permission
 from app.auth.deps import get_current_user, get_current_tenant
 from app.auth.jwt import hash_password
+from app.audit import log_event
 from app.money import line_amount
 from app.pagination import Page, page_params, paginate
 
@@ -454,6 +455,7 @@ async def download_document(
     doc = result.scalar_one_or_none()
     if not doc:
         raise not_found("Document")
+    log_event(db, "download", "document", doc.id, doc.name, tenant_id=tenant.id)
     if not doc.file_path:
         raise HTTPException(status_code=404, detail="No file associated with this document")
 
@@ -696,6 +698,8 @@ async def set_default_admin(
         sa_update(User).where(User.tenant_id == tenant.id, User.is_default_admin == True).values(is_default_admin=False)
     )
     user.is_default_admin = True
+    log_event(db, "update", "staff", user.id, user.name,
+              changes={"is_default_admin": [False, True]}, tenant_id=tenant.id)
     await db.flush()
     await db.refresh(user)
     return UserOut.model_validate(user)

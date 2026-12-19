@@ -37,6 +37,7 @@ def env():
     for k, v in {
         "ENVIRONMENT": "development", "DATABASE_URL": TEST_DB, "SECRET_KEY": "s" * 48,
         "ENCRYPTION_KEY": Fernet.generate_key().decode(), "DEBUG": "false",
+        "UPLOAD_DIR": "/tmp/lexpro-test-uploads",
     }.items():
         mp.setenv(k, v)
     for mod in [m for m in sys.modules if m == "app" or m.startswith("app.")]:

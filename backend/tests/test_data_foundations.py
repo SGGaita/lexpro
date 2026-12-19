@@ -67,7 +67,11 @@ def test_legacy_create_all_database_is_stamped_and_upgraded(ctx):
         return version, amount, paid, kind
 
     version, amount, paid, kind = asyncio.run(go())
-    assert version == "0002" and kind == "numeric"
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+    from app.migrate import ALEMBIC_INI
+    assert version == ScriptDirectory.from_config(Config(str(ALEMBIC_INI))).get_current_head()
+    assert kind == "numeric"
     assert str(amount) == "0.30" and str(paid) == "1234.57"
 
 
