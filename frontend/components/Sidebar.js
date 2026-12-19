@@ -7,18 +7,18 @@ import { useApp } from "../context/AppContext";
 
 const navItems = [
   { label: "Dashboard", href: "/dashboard" },
-  { label: "Clients", href: "/clients" },
-  { label: "Cases", href: "/cases" },
-  { label: "Billing", href: "/billing" },
-  { label: "Documents", href: "/documents" },
-  { label: "Calendar", href: "/calendar" },
-  { label: "Staff", href: "/staff" },
-  { label: "Time Tracking", href: "/time-tracking" },
+  { label: "Clients", href: "/clients", perms: ["clients.view"] },
+  { label: "Cases", href: "/cases", perms: ["cases.view"] },
+  { label: "Billing", href: "/billing", perms: ["billing.view"] },
+  { label: "Documents", href: "/documents", perms: ["documents.view"] },
+  { label: "Calendar", href: "/calendar", perms: ["calendar.view"] },
+  { label: "Staff", href: "/staff", perms: ["staff.view"] },
+  { label: "Time Tracking", href: "/time-tracking", perms: ["time.record", "time.view_all"] },
 ];
 
 export default function Sidebar() {
   const router = useRouter();
-  const { currentTenant, tenants, stats, currentUser, logout } = useApp();
+  const { currentTenant, tenants, stats, currentUser, logout, can } = useApp();
   const [anchorEl, setAnchorEl] = useState(null);
 
   if (!currentTenant) return null;
@@ -76,12 +76,14 @@ export default function Sidebar() {
           <KeyboardArrowDownIcon sx={{ fontSize: 14, color: "var(--text-muted)" }} />
         </Box>
         <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={() => setAnchorEl(null)} PaperProps={{ sx: { minWidth: 220, mt: 0.5 } }}>
+          {can("settings.view") && (
           <MenuItem
             onClick={() => { setAnchorEl(null); router.push("/settings"); }}
             sx={{ gap: 1.25, py: 1 }}
           >
             <Typography sx={{ fontSize: "0.8rem" }}>Settings</Typography>
           </MenuItem>
+          )}
           <MenuItem
             onClick={() => { setAnchorEl(null); router.push("/settings/security"); }}
             sx={{ gap: 1.25, py: 1 }}
@@ -92,7 +94,7 @@ export default function Sidebar() {
       </Box>
       <Divider />
       <Box sx={{ flex: 1, py: 0.75, overflowY: "auto" }}>
-        {navItems.map(({ label, href }) => {
+        {navItems.filter(({ perms }) => !perms || perms.some((p) => can(p))).map(({ label, href }) => {
           const active = router.pathname === href || router.pathname.startsWith(href + "/");
           const badgeCount =
             label === "Billing" ? stats?.overdueInvoices || 0 : label === "Calendar" ? stats?.upcomingHearings || 0 : 0;

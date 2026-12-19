@@ -20,6 +20,7 @@ import LinkOffIcon from "@mui/icons-material/LinkOff";
 import SyncIcon from "@mui/icons-material/Sync";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 
+import Can from "../../components/Can";
 // ─── Shared input style ───────────────────────────────────────────────────────
 
 const inputSx = {
@@ -219,12 +220,17 @@ export default function Settings() {
   const isCloud = storage.provider === "cloudflare_r2" || storage.provider === "aws_s3";
 
   if (loading) {
-    return <Layout title="Settings"><Box sx={{ textAlign: "center", py: 8 }}><CircularProgress size={32} sx={{ color: "var(--accent-gold)" }} /></Box></Layout>;
+    return <Layout title="Settings" requireAny={["settings.view"]}><Box sx={{ textAlign: "center", py: 8 }}><CircularProgress size={32} sx={{ color: "var(--accent-gold)" }} /></Box></Layout>;
   }
 
   return (
-    <Layout title="Settings">
+    <Layout title="Settings" requireAny={["settings.view"]}>
       <Box>
+        <Can perm="settings.manage" fallback={
+          <Alert severity="info" sx={{ mb: 2.5, fontSize: "0.8rem" }}>
+            You can view these settings. Only your firm's Admin can change them.
+          </Alert>
+        } />
 
         {/* ── Firm Profile ──────────────────────────────────────────── */}
         <Section icon={<BusinessIcon />} title="Firm Profile" subtitle="Your law firm's public identity">
@@ -258,11 +264,13 @@ export default function Settings() {
           </Box>
 
           {profileMsg && <Alert severity={profileMsg.type} sx={{ mb: 2, fontSize: "0.8rem" }}>{profileMsg.text}</Alert>}
-          <Button variant="contained" size="small" startIcon={profileSaving ? <CircularProgress size={12} color="inherit" /> : <SaveIcon sx={{ fontSize: 15 }} />}
-            onClick={saveProfile} disabled={profileSaving}
-            sx={{ fontSize: "0.8rem", background: "var(--accent-gold)", color: "#000", "&:hover": { background: "var(--accent-gold-dim)" } }}>
-            {profileSaving ? "Saving…" : "Save Profile"}
-          </Button>
+          <Can perm="settings.manage">
+            <Button variant="contained" size="small" startIcon={profileSaving ? <CircularProgress size={12} color="inherit" /> : <SaveIcon sx={{ fontSize: 15 }} />}
+              onClick={saveProfile} disabled={profileSaving}
+              sx={{ fontSize: "0.8rem", background: "var(--accent-gold)", color: "#000", "&:hover": { background: "var(--accent-gold-dim)" } }}>
+              {profileSaving ? "Saving…" : "Save Profile"}
+            </Button>
+          </Can>
         </Section>
 
         {/* ── Storage Configuration ─────────────────────────────────── */}
@@ -374,12 +382,14 @@ export default function Settings() {
           {storageMsg && <Alert severity={storageMsg.type} sx={{ mb: 2, fontSize: "0.8rem" }}>{storageMsg.text}</Alert>}
 
           <Box sx={{ display: "flex", gap: 1.5 }}>
-            <Button variant="contained" size="small"
-              startIcon={storageSaving ? <CircularProgress size={12} color="inherit" /> : <SaveIcon sx={{ fontSize: 15 }} />}
-              onClick={saveStorage} disabled={storageSaving}
-              sx={{ fontSize: "0.8rem", background: "var(--accent-gold)", color: "#000", "&:hover": { background: "var(--accent-gold-dim)" } }}>
-              {storageSaving ? "Saving…" : "Save Storage Config"}
-            </Button>
+            <Can perm="settings.manage">
+              <Button variant="contained" size="small"
+                startIcon={storageSaving ? <CircularProgress size={12} color="inherit" /> : <SaveIcon sx={{ fontSize: 15 }} />}
+                onClick={saveStorage} disabled={storageSaving}
+                sx={{ fontSize: "0.8rem", background: "var(--accent-gold)", color: "#000", "&:hover": { background: "var(--accent-gold-dim)" } }}>
+                {storageSaving ? "Saving…" : "Save Storage Config"}
+              </Button>
+            </Can>
 
             {isCloud && settings?.storage && (
               <Button variant="outlined" size="small"
@@ -485,19 +495,23 @@ export default function Settings() {
                     {gcalStatus.last_sync && <> · Last sync: {new Date(gcalStatus.last_sync).toLocaleString("en-KE")}</>}
                   </Typography>
                 </Box>
-                <Button size="small" startIcon={gcalDisconnecting ? <CircularProgress size={12} /> : <LinkOffIcon sx={{ fontSize: 14 }} />}
-                  onClick={disconnectGcal} disabled={gcalDisconnecting}
-                  sx={{ fontSize: "0.75rem", color: "#E74C3C", border: "1px solid rgba(231,76,60,0.3)", borderRadius: "8px", "&:hover": { background: "rgba(231,76,60,0.08)", borderColor: "#E74C3C" } }}>
-                  Disconnect
-                </Button>
+                <Can perm="settings.manage">
+                  <Button size="small" startIcon={gcalDisconnecting ? <CircularProgress size={12} /> : <LinkOffIcon sx={{ fontSize: 14 }} />}
+                    onClick={disconnectGcal} disabled={gcalDisconnecting}
+                    sx={{ fontSize: "0.75rem", color: "#E74C3C", border: "1px solid rgba(231,76,60,0.3)", borderRadius: "8px", "&:hover": { background: "rgba(231,76,60,0.08)", borderColor: "#E74C3C" } }}>
+                    Disconnect
+                  </Button>
+                </Can>
               </Box>
 
               <Box sx={{ display: "flex", gap: 1.5 }}>
-                <Button variant="contained" startIcon={gcalSyncing ? <CircularProgress size={14} color="inherit" /> : <SyncIcon sx={{ fontSize: 16 }} />}
-                  onClick={syncNow} disabled={gcalSyncing}
-                  sx={{ fontSize: "0.82rem", background: "var(--accent-gold)", color: "#000", fontWeight: 600, borderRadius: "8px", textTransform: "none", "&:hover": { background: "var(--accent-gold-dim)" } }}>
-                  {gcalSyncing ? "Syncing…" : "Sync Now"}
-                </Button>
+                <Can perm="calendar.edit">
+                  <Button variant="contained" startIcon={gcalSyncing ? <CircularProgress size={14} color="inherit" /> : <SyncIcon sx={{ fontSize: 16 }} />}
+                    onClick={syncNow} disabled={gcalSyncing}
+                    sx={{ fontSize: "0.82rem", background: "var(--accent-gold)", color: "#000", fontWeight: 600, borderRadius: "8px", textTransform: "none", "&:hover": { background: "var(--accent-gold-dim)" } }}>
+                    {gcalSyncing ? "Syncing…" : "Sync Now"}
+                  </Button>
+                </Can>
                 <Typography sx={{ fontSize: "0.72rem", color: "var(--text-muted)", alignSelf: "center" }}>
                   Pushes all LexPro events + case hearings to Google Calendar
                 </Typography>
@@ -519,13 +533,15 @@ export default function Settings() {
                 Connect a Google account to sync all firm calendar events and case hearings to a shared Google Calendar.
                 New events created in LexPro will be pushed automatically.
               </Typography>
-              <Button variant="contained" onClick={connectGcal} disabled={gcalConnecting}
-                startIcon={gcalConnecting ? <CircularProgress size={14} color="inherit" /> : (
-                  <Box component="img" src="https://www.google.com/favicon.ico" sx={{ width: 16, height: 16 }} />
-                )}
-                sx={{ fontSize: "0.85rem", background: "#fff", color: "#333", fontWeight: 600, borderRadius: "8px", textTransform: "none", border: "1px solid #ddd", boxShadow: "0 1px 4px rgba(0,0,0,0.15)", "&:hover": { background: "#f5f5f5", boxShadow: "0 2px 8px rgba(0,0,0,0.2)" } }}>
-                {gcalConnecting ? "Redirecting to Google…" : "Sign in with Google"}
-              </Button>
+              <Can perm="settings.manage">
+                <Button variant="contained" onClick={connectGcal} disabled={gcalConnecting}
+                  startIcon={gcalConnecting ? <CircularProgress size={14} color="inherit" /> : (
+                    <Box component="img" src="https://www.google.com/favicon.ico" sx={{ width: 16, height: 16 }} />
+                  )}
+                  sx={{ fontSize: "0.85rem", background: "#fff", color: "#333", fontWeight: 600, borderRadius: "8px", textTransform: "none", border: "1px solid #ddd", boxShadow: "0 1px 4px rgba(0,0,0,0.15)", "&:hover": { background: "#f5f5f5", boxShadow: "0 2px 8px rgba(0,0,0,0.2)" } }}>
+                  {gcalConnecting ? "Redirecting to Google…" : "Sign in with Google"}
+                </Button>
+              </Can>
             </Box>
           )}
 

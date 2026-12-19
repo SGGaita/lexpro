@@ -4,6 +4,7 @@ import { useRouter } from "next/router";
 import Layout from "../components/Layout";
 import StatCard from "../components/StatCard";
 import { useApp } from "../context/AppContext";
+import Can from "../components/Can";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell,
@@ -166,19 +167,23 @@ export default function Dashboard() {
           sub="Active client base"
           onClick={() => router.push("/clients")}
         />
-        <StatCard
-          label="Revenue Collected"
-          value={fmt(stats.totalRevenue)}
-          sub={`${collectionPct}% collection rate`}
-          accent="var(--accent-green)"
-          onClick={() => router.push("/billing")}
-        />
-        <StatCard
-          label="Unbilled Hours"
-          value={`${stats.unbilledHours}h`}
-          sub={`${fmt(stats.unbilledHours * 15000)} est. value`}
-          onClick={() => router.push("/time")}
-        />
+        <Can perm="billing.view">
+          <StatCard
+            label="Revenue Collected"
+            value={fmt(stats.totalRevenue)}
+            sub={`${collectionPct}% collection rate`}
+            accent="var(--accent-green)"
+            onClick={() => router.push("/billing")}
+          />
+        </Can>
+        <Can perm="billing.view">
+          <StatCard
+            label="Unbilled Hours"
+            value={`${stats.unbilledHours}h`}
+            sub={`${fmt(stats.unbilledHours * 15000)} est. value`}
+            onClick={() => router.push("/time-tracking")}
+          />
+        </Can>
       </Box>
 
       {/* Overdue Alert */}
@@ -229,41 +234,43 @@ export default function Dashboard() {
 
       {/* Charts Row */}
       <Box sx={{ display: "flex", gap: 1.5, mb: 2, flexWrap: "wrap" }}>
-        <Panel
-          title="Billing vs Collections"
-          subtitle="Last 6 months — actual invoices"
-          sx={{ flex: "2 1 420px" }}
-          onClick={() => router.push("/billing")}
-        >
-          <ResponsiveContainer width="100%" height={180}>
-            <BarChart data={billingData} barGap={3}>
-              <XAxis
-                dataKey="month"
-                tick={{ fill: "#8B9BB4", fontSize: 10 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                tick={{ fill: "#8B9BB4", fontSize: 10 }}
-                axisLine={false}
-                tickLine={false}
-                tickFormatter={(v) => (v >= 1000000 ? `${(v / 1000000).toFixed(1)}M` : v >= 1000 ? `${(v / 1000).toFixed(0)}K` : v)}
-              />
-              <Tooltip
-                contentStyle={{
-                  background: "#1A2436",
-                  border: "1px solid #1E3050",
-                  borderRadius: 6,
-                  color: "#E8DCC8",
-                  fontSize: 11,
-                }}
-                formatter={(v) => [fmt(v)]}
-              />
-              <Bar dataKey="billed" fill="#1E3050" radius={[3, 3, 0, 0]} name="Billed" />
-              <Bar dataKey="collected" fill="#D4A843" radius={[3, 3, 0, 0]} name="Collected" />
-            </BarChart>
-          </ResponsiveContainer>
-        </Panel>
+        <Can perm="billing.view">
+          <Panel
+            title="Billing vs Collections"
+            subtitle="Last 6 months — actual invoices"
+            sx={{ flex: "2 1 420px" }}
+            onClick={() => router.push("/billing")}
+          >
+            <ResponsiveContainer width="100%" height={180}>
+              <BarChart data={billingData} barGap={3}>
+                <XAxis
+                  dataKey="month"
+                  tick={{ fill: "#8B9BB4", fontSize: 10 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  tick={{ fill: "#8B9BB4", fontSize: 10 }}
+                  axisLine={false}
+                  tickLine={false}
+                  tickFormatter={(v) => (v >= 1000000 ? `${(v / 1000000).toFixed(1)}M` : v >= 1000 ? `${(v / 1000).toFixed(0)}K` : v)}
+                />
+                <Tooltip
+                  contentStyle={{
+                    background: "#1A2436",
+                    border: "1px solid #1E3050",
+                    borderRadius: 6,
+                    color: "#E8DCC8",
+                    fontSize: 11,
+                  }}
+                  formatter={(v) => [fmt(v)]}
+                />
+                <Bar dataKey="billed" fill="#1E3050" radius={[3, 3, 0, 0]} name="Billed" />
+                <Bar dataKey="collected" fill="#D4A843" radius={[3, 3, 0, 0]} name="Collected" />
+              </BarChart>
+            </ResponsiveContainer>
+          </Panel>
+        </Can>
 
         <Panel
           title="Cases by Practice Area"

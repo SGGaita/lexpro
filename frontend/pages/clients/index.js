@@ -23,6 +23,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import GroupsIcon from "@mui/icons-material/Groups";
 import PublicIcon from "@mui/icons-material/Public";
 
+import Can from "../../components/Can";
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const CLIENT_TYPES = ["Individual", "Corporate", "Government", "Partnership", "Trust", "NGO / Non-Profit"];
@@ -321,10 +322,12 @@ function EmptyState({ filtered, onNew }) {
         {filtered ? "Try adjusting your search or filters." : "Add your first client to get started."}
       </Typography>
       {!filtered && (
-        <Button variant="contained" startIcon={<AddIcon />} onClick={onNew}
-          sx={{ textTransform: "none", fontWeight: 600 }}>
-          Add First Client
-        </Button>
+        <Can perm="clients.create">
+          <Button variant="contained" startIcon={<AddIcon />} onClick={onNew}
+            sx={{ textTransform: "none", fontWeight: 600 }}>
+            Add First Client
+          </Button>
+        </Can>
       )}
     </Box>
   );
@@ -371,7 +374,7 @@ export default function Clients() {
   const handleDeleted  = () => refreshAll();
 
   return (
-    <Layout title="Clients">
+    <Layout title="Clients" requireAny={["clients.view"]}>
 
       {/* Stats */}
       <Box sx={{ display: "flex", gap: 1.5, mb: 2.5, flexWrap: "wrap" }}>
@@ -416,11 +419,13 @@ export default function Clients() {
 
         <Box sx={{ flex: 1 }} />
 
-        <Button variant="contained" startIcon={<AddIcon sx={{ fontSize: 16 }} />}
-          size="small" onClick={openCreate}
-          sx={{ fontSize: "0.76rem", textTransform: "none", fontWeight: 600, px: 2 }}>
-          New Client
-        </Button>
+        <Can perm="clients.create">
+          <Button variant="contained" startIcon={<AddIcon sx={{ fontSize: 16 }} />}
+            size="small" onClick={openCreate}
+            sx={{ fontSize: "0.76rem", textTransform: "none", fontWeight: 600, px: 2 }}>
+            New Client
+          </Button>
+        </Can>
       </Box>
 
       {/* Content */}
@@ -540,16 +545,20 @@ export default function Clients() {
                           {/* Row actions */}
                           <TableCell align="right" onClick={(e) => e.stopPropagation()} sx={{ pr: 1 }}>
                             <Box sx={{ display: "flex", gap: 0.25, justifyContent: "flex-end" }}>
-                              <Tooltip title="Edit">
-                                <IconButton size="small" onClick={() => openEdit(c)}>
-                                  <EditIcon sx={{ fontSize: 14, color: "var(--text-muted)" }} />
-                                </IconButton>
-                              </Tooltip>
-                              <Tooltip title="Delete">
-                                <IconButton size="small" onClick={() => setDeleteTarget(c)}>
-                                  <DeleteOutlinedIcon sx={{ fontSize: 14, color: "var(--text-muted)" }} />
-                                </IconButton>
-                              </Tooltip>
+                              <Can perm="clients.edit">
+                                <Tooltip title="Edit">
+                                  <IconButton size="small" onClick={() => openEdit(c)}>
+                                    <EditIcon sx={{ fontSize: 14, color: "var(--text-muted)" }} />
+                                  </IconButton>
+                                </Tooltip>
+                              </Can>
+                              <Can perm="clients.delete">
+                                <Tooltip title="Delete">
+                                  <IconButton size="small" onClick={() => setDeleteTarget(c)}>
+                                    <DeleteOutlinedIcon sx={{ fontSize: 14, color: "var(--text-muted)" }} />
+                                  </IconButton>
+                                </Tooltip>
+                              </Can>
                             </Box>
                           </TableCell>
                         </TableRow>

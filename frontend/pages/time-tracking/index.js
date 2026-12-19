@@ -19,6 +19,8 @@ import ReceiptIcon from "@mui/icons-material/Receipt";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
 
+import Can from "../../components/Can";
+import { useApp } from "../../context/AppContext";
 // ─── Formatters ───────────────────────────────────────────────────────────────
 
 const fmtKES = (n) =>
@@ -557,7 +559,7 @@ function StaffStrip({ entries }) {
 
 // ─── Entry Row ────────────────────────────────────────────────────────────────
 
-function EntryRow({ entry, index, onEdit, onDelete, onMarkBilled }) {
+function EntryRow({ entry, index, onEdit, onDelete, onMarkBilled, canChange }) {
   const [marking, setMarking] = useState(false);
   const initials = (entry.lawyer_name || "?").split(" ").map((n) => n[0]).join("").toUpperCase();
   const color = avatarColor(entry.lawyer_name, index);
@@ -632,7 +634,7 @@ function EntryRow({ entry, index, onEdit, onDelete, onMarkBilled }) {
 
       {/* Actions */}
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.25, justifyContent: "flex-end" }}>
-        {entry.is_billable && !entry.is_billed && (
+        {canChange && entry.is_billable && !entry.is_billed && (
           <Tooltip title="Mark as Billed">
             <IconButton size="small" onClick={handleMarkBilled} disabled={marking}
               sx={{ color: "#F39C12", "&:hover": { color: "#D4A843", background: "rgba(212,168,67,0.1)" } }}>
@@ -643,6 +645,7 @@ function EntryRow({ entry, index, onEdit, onDelete, onMarkBilled }) {
         {entry.is_billed && (
           <Chip label="Billed" size="small" sx={{ fontSize: "0.58rem", height: 17, background: "rgba(46,204,113,0.12)", color: "#2ECC71", border: "none" }} />
         )}
+        {canChange && (<>
         <Tooltip title="Edit">
           <IconButton size="small" onClick={() => onEdit(entry)} sx={{ color: "var(--text-muted)", "&:hover": { color: "var(--accent-gold)" } }}>
             <EditIcon sx={{ fontSize: 14 }} />
@@ -653,6 +656,7 @@ function EntryRow({ entry, index, onEdit, onDelete, onMarkBilled }) {
             <DeleteOutlinedIcon sx={{ fontSize: 14 }} />
           </IconButton>
         </Tooltip>
+        </>)}
       </Box>
     </Box>
   );
@@ -683,6 +687,9 @@ function dateRangeFilter(entries, range) {
 }
 
 export default function TimeTracking() {
+  const { can, currentUser } = useApp();
+  // Own entries need time.record; other people's need time.manage.
+  const canChange = (entry) => (entry.user_id === currentUser?.id ? can("time.record") : can("time.manage"));
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [billableFilter, setBillableFilter] = useState("All");
@@ -732,7 +739,7 @@ export default function TimeTracking() {
   }, [afterDate]);
 
   return (
-    <Layout title="Time Tracking">
+    <Layout title="Time Tracking" requireAny={["time.record", "time.view_all"]}>
       {/* Stats */}
       <Box sx={{ display: "flex", gap: 1.5, mb: 2.5, flexWrap: "wrap" }}>
         <StatCard label="Total Hours" value={fmtHours(stats.totalHours)} sub={`${afterDate.length} entries`} Icon={AccessTimeIcon} />
@@ -775,11 +782,13 @@ export default function TimeTracking() {
 
         <Box sx={{ flex: 1 }} />
         <Typography sx={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{filtered.length} {filtered.length === 1 ? "entry" : "entries"}</Typography>
-        <Button variant="contained" size="small" startIcon={<AddIcon sx={{ fontSize: 16 }} />}
-          onClick={() => { setEditTarget(null); setFormOpen(true); }}
-          sx={{ fontSize: "0.8rem", background: "var(--accent-gold)", color: "#000", fontWeight: 600, "&:hover": { background: "var(--accent-gold-dim)" } }}>
-          Log Time
-        </Button>
+        <Can perm="time.record">
+          <Button variant="contained" size="small" startIcon={<AddIcon sx={{ fontSize: 16 }} />}
+            onClick={() => { setEditTarget(null); setFormOpen(true); }}
+            sx={{ fontSize: "0.8rem", background: "var(--accent-gold)", color: "#000", fontWeight: 600, "&:hover": { background: "var(--accent-gold-dim)" } }}>
+            Log Time
+          </Button>
+        </Can>
       </Box>
 
       {/* Table */}
@@ -808,17 +817,19 @@ export default function TimeTracking() {
             <Typography sx={{ fontSize: "0.75rem", color: "var(--text-muted)", mb: 2 }}>
               {billableFilter !== "All" ? `No "${billableFilter}" entries in this period` : "Start logging time for your cases"}
             </Typography>
-            <Button size="small" variant="contained" onClick={() => { setEditTarget(null); setFormOpen(true); }}
-              sx={{ background: "var(--accent-gold)", color: "#000", fontSize: "0.78rem" }}>
-              Log First Entry
-            </Button>
+            <Can perm="time.record">
+              <Button size="small" variant="contained" onClick={() => { setEditTarget(null); setFormOpen(true); }}
+                sx={{ background: "var(--accent-gold)", color: "#000", fontSize: "0.78rem" }}>
+                Log First Entry
+              </Button>
+            </Can>
           </Box>
         ) : (
           filtered.map((entry, i) => (
             <EntryRow key={entry.id} entry={entry} index={i}
               onEdit={(e) => { setEditTarget(e); setFormOpen(true); }}
               onDelete={setDeleteTarget}
-              onMarkBilled={handleMarkBilled} />
+              onMarkBilled={handleMarkBilled} canChange={canChange(entry)} />
           ))
         )}
 

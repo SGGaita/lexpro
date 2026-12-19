@@ -10,6 +10,7 @@ const AppContext = createContext(null);
 export function AppProvider({ children }) {
   const router = useRouter();
   const [mfaSetupRequired, setMfaSetupRequired] = useState(false);
+  const [permissions, setPermissions] = useState([]);
   const authRef = useRef(false);
   const [currentTenant, setCurrentTenant] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
@@ -27,6 +28,7 @@ export function AppProvider({ children }) {
     setCurrentUser(res.user);
     setCurrentTenant(res.tenant);
     setMfaSetupRequired(Boolean(res.mfa_setup_required));
+    setPermissions(res.permissions || res.user?.permissions || []);
     setIsAuthenticated(true);
     authRef.current = true;
   }, []);
@@ -36,6 +38,7 @@ export function AppProvider({ children }) {
     setCurrentUser(null);
     setCurrentTenant(null);
     setMfaSetupRequired(false);
+    setPermissions([]);
     setIsAuthenticated(false);
     setTenantData(EMPTY_DATA);
   }, []);
@@ -69,17 +72,23 @@ export function AppProvider({ children }) {
     refreshAll();
   }, [isAuthenticated, mfaSetupRequired]);
 
+  // What the signed-in user's role allows (see docs/permissions.md).
+  const can = useCallback((perm) => permissions.includes(perm), [permissions]);
+
   const refreshAll = useCallback(async () => {
+    // Only ask for what this role may see; one refused list shouldn't blank the rest.
+    const has = (p) => permissions.includes(p);
+    const pick = (ok, fn) => (ok ? fn().catch((e) => { console.error(e); return []; }) : Promise.resolve([]));
     try {
       const [statsData, clients, cases, invoices, documents, events, staff, timeEntries] = await Promise.all([
         api.dashboard.stats(),
-        api.clients.list(),
-        api.cases.list(),
-        api.billing.list(),
-        api.documents.list(),
-        api.calendar.list(),
-        api.staff.list(),
-        api.time.list(),
+        pick(has("clients.view"), api.clients.list),
+        pick(has("cases.view"), api.cases.list),
+        pick(has("billing.view"), api.billing.list),
+        pick(has("documents.view"), api.documents.list),
+        pick(has("calendar.view"), api.calendar.list),
+        pick(has("staff.view"), api.staff.list),
+        pick(has("time.record") || has("time.view_all"), api.time.list),
       ]);
       setStats({
         activeCases: statsData.active_cases,
@@ -97,7 +106,7 @@ export function AppProvider({ children }) {
     } catch (err) {
       console.error("Failed to load data:", err);
     }
-  }, []);
+  }, [permissions]);
 
   // Returns the API's answer: status "ok" (signed in), "select_firm" or "mfa_required".
   const login = async (email, password, tenantId) => {
@@ -122,7 +131,7 @@ export function AppProvider({ children }) {
     <AppContext.Provider value={{
       currentTenant, currentUser, tenants, isAuthenticated, loading,
       tenantData, stats, login, verifyMfa, logout, refreshAll,
-      applySession, mfaSetupRequired, setMfaSetupRequired,
+      applySession, mfaSetupRequired, setMfaSetupRequired, permissions, can,
     }}>
       {children}
     </AppContext.Provider>

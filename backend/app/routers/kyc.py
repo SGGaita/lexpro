@@ -14,13 +14,13 @@ from sqlalchemy import select, or_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.auth.permissions import Perm, require_permission
 from app.auth.deps import get_current_user, get_current_tenant
 from app.models import ClientKYC, Client, Case, User, KYCStatus
 from app.schemas import KYCOut, KYCCreate, ConflictResult
 
 router = APIRouter(tags=["KYC & Conflicts"])
 
-_PRIVILEGED = {"Admin", "Senior Partner", "Partner"}
 
 
 def _not_found(msg="Not found"):
@@ -51,7 +51,7 @@ async def _enrich(kyc: ClientKYC, db: AsyncSession) -> KYCOut:
 
 # ─── GET ──────────────────────────────────────────────────────────────────────
 
-@router.get("/kyc/{client_id}", response_model=KYCOut)
+@router.get("/kyc/{client_id}", response_model=KYCOut, dependencies=[Depends(require_permission(Perm.KYC_VIEW))])
 async def get_kyc(
     client_id: str,
     current_user: User = Depends(get_current_user),
@@ -68,7 +68,7 @@ async def get_kyc(
 
 # ─── PUT (upsert) ─────────────────────────────────────────────────────────────
 
-@router.put("/kyc/{client_id}", response_model=KYCOut)
+@router.put("/kyc/{client_id}", response_model=KYCOut, dependencies=[Depends(require_permission(Perm.KYC_EDIT))])
 async def update_kyc(
     client_id: str,
     body: KYCCreate,
@@ -96,17 +96,13 @@ async def update_kyc(
 
 # ─── Verify ───────────────────────────────────────────────────────────────────
 
-@router.post("/kyc/{client_id}/verify", response_model=KYCOut)
+@router.post("/kyc/{client_id}/verify", response_model=KYCOut, dependencies=[Depends(require_permission(Perm.KYC_APPROVE))])
 async def verify_kyc(
     client_id: str,
     current_user: User = Depends(get_current_user),
     tenant=Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
-    role = current_user.role.value if hasattr(current_user.role, "value") else current_user.role
-    if role not in _PRIVILEGED:
-        raise HTTPException(status_code=403, detail="Only Admin or Partners can verify KYC")
-
     kyc = await _get_or_create_kyc(client_id, tenant.id, db)
     kyc.status = KYCStatus.verified
     kyc.verified_by_id = current_user.id
@@ -119,17 +115,13 @@ async def verify_kyc(
 
 # ─── Reject ───────────────────────────────────────────────────────────────────
 
-@router.post("/kyc/{client_id}/reject", response_model=KYCOut)
+@router.post("/kyc/{client_id}/reject", response_model=KYCOut, dependencies=[Depends(require_permission(Perm.KYC_APPROVE))])
 async def reject_kyc(
     client_id: str,
     current_user: User = Depends(get_current_user),
     tenant=Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
-    role = current_user.role.value if hasattr(current_user.role, "value") else current_user.role
-    if role not in _PRIVILEGED:
-        raise HTTPException(status_code=403, detail="Only Admin or Partners can reject KYC")
-
     kyc = await _get_or_create_kyc(client_id, tenant.id, db)
     kyc.status = KYCStatus.rejected
     kyc.verified_by_id = current_user.id
@@ -142,7 +134,7 @@ async def reject_kyc(
 
 # ─── Conflict Check ───────────────────────────────────────────────────────────
 
-@router.post("/cases/conflict-check", response_model=ConflictResult)
+@router.post("/cases/conflict-check", response_model=ConflictResult, dependencies=[Depends(require_permission(Perm.CONFLICTS_CHECK))])
 async def conflict_check(
     body: dict,
     current_user: User = Depends(get_current_user),

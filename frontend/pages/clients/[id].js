@@ -33,6 +33,7 @@ import BlockIcon from "@mui/icons-material/Block";
 import HourglassEmptyIcon from "@mui/icons-material/HourglassEmpty";
 import GroupsIcon from "@mui/icons-material/Groups";
 
+import Can from "../../components/Can";
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const CLIENT_TYPES = ["Individual", "Corporate", "Government", "Partnership", "Trust", "NGO / Non-Profit"];
@@ -151,7 +152,8 @@ function CaseHistoryItem({ c }) {
 // ─── KYC Tab ──────────────────────────────────────────────────────────────────
 
 function KYCTab({ client, currentUser }) {
-  const isPrivileged = ["Admin", "Senior Partner", "Partner"].includes(currentUser?.role);
+  const { can } = useApp();
+  const isPrivileged = can("kyc.approve");
   const [kyc,     setKyc]     = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving,  setSaving]  = useState(false);
@@ -326,10 +328,12 @@ function KYCTab({ client, currentUser }) {
       <TextField size="small" placeholder="Internal notes on verification…" multiline rows={3}
         value={form.notes} onChange={set("notes")} fullWidth sx={{ mb: 2.5 }} />
 
-      <Button fullWidth variant="contained" onClick={handleSave} disabled={saving}
-        sx={{ textTransform: "none", fontWeight: 600, mb: 1.5, py: 1 }}>
-        {saving ? <CircularProgress size={16} sx={{ color: "#0A0F1A" }} /> : "Save KYC"}
-      </Button>
+      <Can perm="kyc.edit">
+        <Button fullWidth variant="contained" onClick={handleSave} disabled={saving}
+          sx={{ textTransform: "none", fontWeight: 600, mb: 1.5, py: 1 }}>
+          {saving ? <CircularProgress size={16} sx={{ color: "#0A0F1A" }} /> : "Save KYC"}
+        </Button>
+      </Can>
 
       {isPrivileged && (
         <Box sx={{ display: "flex", gap: 1 }}>
@@ -544,17 +548,21 @@ export default function ClientDetail() {
           Clients
         </Button>
         <Box sx={{ display: "flex", gap: 1 }}>
-          <Button size="small" variant="outlined" startIcon={<EditIcon sx={{ fontSize: 14 }} />}
-            onClick={() => setEditOpen(true)}
-            sx={{ textTransform: "none", fontSize: "0.8rem", borderColor: "var(--border)", color: "var(--text-secondary)" }}>
-            Edit
-          </Button>
-          <Button size="small" startIcon={<DeleteOutlinedIcon sx={{ fontSize: 14 }} />}
-            onClick={() => setDeleteOpen(true)}
-            sx={{ textTransform: "none", fontSize: "0.8rem", color: "#E74C3C",
-              "&:hover": { background: "rgba(231,76,60,0.08)" } }}>
-            Delete
-          </Button>
+          <Can perm="clients.edit">
+            <Button size="small" variant="outlined" startIcon={<EditIcon sx={{ fontSize: 14 }} />}
+              onClick={() => setEditOpen(true)}
+              sx={{ textTransform: "none", fontSize: "0.8rem", borderColor: "var(--border)", color: "var(--text-secondary)" }}>
+              Edit
+            </Button>
+          </Can>
+          <Can perm="clients.delete">
+            <Button size="small" startIcon={<DeleteOutlinedIcon sx={{ fontSize: 14 }} />}
+              onClick={() => setDeleteOpen(true)}
+              sx={{ textTransform: "none", fontSize: "0.8rem", color: "#E74C3C",
+                "&:hover": { background: "rgba(231,76,60,0.08)" } }}>
+              Delete
+            </Button>
+          </Can>
         </Box>
       </Box>
 

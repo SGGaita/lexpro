@@ -5,6 +5,7 @@ import StatCard from "../../components/StatCard";
 import { useApp } from "../../context/AppContext";
 import AddIcon from "@mui/icons-material/Add";
 
+import Can from "../../components/Can";
 const fmt = (n) => new Intl.NumberFormat("en-KE", { style: "currency", currency: "KES", minimumFractionDigits: 0 }).format(n);
 const fmtC = (n) => new Intl.NumberFormat("en-KE", { style: "currency", currency: "KES", notation: "compact", maximumFractionDigits: 1 }).format(n);
 
@@ -28,7 +29,7 @@ export default function Billing() {
   const filtered = filter === "All" ? invoices : invoices.filter((i) => i.status === filter);
 
   return (
-    <Layout title="Billing & Invoices">
+    <Layout title="Billing & Invoices" requireAny={["billing.view"]}>
       <Box sx={{ display: "flex", gap: 1.25, mb: 2, flexWrap: "wrap" }}>
         <StatCard label="Total Billed" value={fmtC(totalBilled)} />
         <StatCard label="Collected" value={fmtC(totalCollected)} sub={`${Math.round((totalCollected / totalBilled) * 100)}% collection rate`} accent="var(--accent-green)" />
@@ -58,7 +59,9 @@ export default function Billing() {
             sx={{ fontSize: "0.72rem", cursor: "pointer", background: filter === f ? "rgba(212,168,67,0.15)" : "var(--bg-card)", color: filter === f ? "var(--accent-gold)" : "var(--text-secondary)", border: filter === f ? "1px solid var(--accent-gold)" : "1px solid var(--border)" }} />
         ))}
         <Box sx={{ flex: 1 }} />
-        <Button variant="contained" startIcon={<AddIcon />} size="small">New Invoice</Button>
+        <Can perm="billing.create">
+          <Button variant="contained" startIcon={<AddIcon />} size="small">New Invoice</Button>
+        </Can>
       </Box>
 
       <TableContainer component={Paper} sx={{ borderRadius: "12px", border: "1px solid var(--border)" }}>

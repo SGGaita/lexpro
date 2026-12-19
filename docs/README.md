@@ -9,3 +9,5 @@
 | [Clickable prototype](https://claude.ai/artifact/SiYpSFXPLNrd14WZuQ87sb) | Also served by the app at `/prototype` |
 | [Issues](https://github.com/SGGaita/lexpro/issues) and [project board](https://github.com/users/SGGaita/projects/2) | One issue per epic, grouped by phase milestones |
 | [Deployment](DEPLOYMENT.md) | How LexPro runs on Vercel |
+
+- [Permissions matrix](permissions.md): what each role can do (generated from `backend/app/auth/permissions.py`).

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, field_validator
+from pydantic import BaseModel, EmailStr, computed_field, field_validator
 from typing import Optional, List
 from datetime import datetime, timezone
 
@@ -68,6 +68,17 @@ class UserOut(BaseModel):
     @classmethod
     def extract_role(cls, v):
         return v.value if hasattr(v, "value") else v
+
+    @computed_field
+    @property
+    def permissions(self) -> list[str]:
+        from app.auth.permissions import permissions_for
+        from app.models import UserRole
+        try:
+            role = UserRole(self.role)
+        except ValueError:
+            return []
+        return sorted(p.value for p in permissions_for(role))
 
 
 class UserCreate(BaseModel):
