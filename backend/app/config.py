@@ -1,4 +1,6 @@
 import logging
+import os
+import re
 import secrets
 from typing import Literal
 
@@ -61,6 +63,37 @@ class Settings(BaseSettings):
     R2_ACCESS_KEY_ID: str = ""
     R2_SECRET_ACCESS_KEY: str = ""
     R2_BUCKET_NAME: str = "lexpro-documents"
+
+    @property
+    def async_database_url(self) -> str:
+        """DATABASE_URL in the form SQLAlchemy + asyncpg expects.
+
+        Hosted Postgres providers (Neon via the Vercel Marketplace, Supabase, …) hand out
+        ``postgres://`` or ``postgresql://`` URLs with libpq options such as
+        ``sslmode=require`` and ``channel_binding``. asyncpg understands neither, so the
+        scheme is rewritten and those options are dropped (TLS is set in ``db_connect_args``).
+        """
+        url = self.DATABASE_URL.strip()
+        url = re.sub(r"^postgres(ql)?(\+\w+)?://", "postgresql+asyncpg://", url)
+        base, _, query = url.partition("?")
+        keep = [kv for kv in query.split("&") if kv and kv.split("=")[0] not in ("sslmode", "channel_binding")]
+        return base + ("?" + "&".join(keep) if keep else "")
+
+    @property
+    def db_requires_ssl(self) -> bool:
+        url = self.DATABASE_URL
+        return "sslmode=require" in url or "sslmode=verify" in url or (
+            not self.is_development and "localhost" not in url and "@db:" not in url
+        )
+
+    @property
+    def db_uses_pooler(self) -> bool:
+        """PgBouncer-style poolers (e.g. Neon's ``-pooler`` host) don't support prepared statements."""
+        return "-pooler" in self.DATABASE_URL or "pgbouncer=true" in self.DATABASE_URL
+
+    @property
+    def on_vercel(self) -> bool:
+        return bool(os.getenv("VERCEL"))
 
     @property
     def is_development(self) -> bool:

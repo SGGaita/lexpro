@@ -1,5 +1,7 @@
 # LexPro - Law Firm Management System
 
+Planning docs, wireframes and the clickable prototype: [docs/README.md](docs/README.md). Production hosting: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) (Vercel).
+
 A full-stack application for managing law firm operations with Docker containerization.
 
 ## Architecture
@@ -69,7 +71,7 @@ This will start all services:
 ### 4. Access the Application
 
 - **Application**: http://localhost
-- **API Documentation**: http://localhost/docs
+- **API Documentation**: http://localhost/api/docs
 - **API Endpoints**: http://localhost/api
 
 ## Development

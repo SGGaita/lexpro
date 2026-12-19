@@ -4,7 +4,9 @@ function getBaseUrl() {
   if (typeof window !== "undefined") {
     return `${window.location.origin}/api/v1`;
   }
-  return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+  // Same origin by default: Vercel and the local Nginx proxy both route /api/* to FastAPI.
+  // For `npm run dev` against a separate uvicorn, set NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1.
+  return process.env.NEXT_PUBLIC_API_URL || "/api/v1";
 }
 
 function getToken() {

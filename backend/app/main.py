@@ -30,9 +30,11 @@ app = FastAPI(
     version="1.0.0",
     description="Multi-tenant law firm management API — LexPro",
     # Interactive API docs only outside production
-    docs_url=None if settings.ENVIRONMENT == "production" else "/docs",
-    redoc_url=None if settings.ENVIRONMENT == "production" else "/redoc",
-    openapi_url=None if settings.ENVIRONMENT == "production" else "/openapi.json",
+    # Under /api so the same paths work behind Vercel (which routes /api/* to this service)
+    # and behind the local Nginx proxy.
+    docs_url=None if settings.ENVIRONMENT == "production" else "/api/docs",
+    redoc_url=None if settings.ENVIRONMENT == "production" else "/api/redoc",
+    openapi_url=None if settings.ENVIRONMENT == "production" else "/api/openapi.json",
     lifespan=lifespan,
 )
 
@@ -73,5 +75,6 @@ async def root():
 
 
 @app.get("/health", tags=["Health"])
+@app.get("/api/health", tags=["Health"])
 async def health():
-    return {"status": "healthy"}
+    return {"status": "healthy", "environment": settings.ENVIRONMENT}
