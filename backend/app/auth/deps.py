@@ -1,38 +1,77 @@
-from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from app.database import get_db
-from app.models import User, Tenant
-from app.auth.jwt import decode_token
+from typing import Optional
 
-bearer_scheme = HTTPBearer()
+from fastapi import Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.jwt import decode_token
+from app.auth.sessions import family_is_active, mfa_enabled, require_csrf_header
+from app.config import settings
+from app.database import get_db
+from app.models import Tenant, User
+
+# Bearer stays accepted for API clients and scripts; browsers use the httpOnly cookie.
+bearer_scheme = HTTPBearer(auto_error=False)
+
+MFA_SETUP_REQUIRED = "mfa_setup_required"
+
+
+def _unauthorised(detail: str = "Not authenticated") -> HTTPException:
+    return HTTPException(status.HTTP_401_UNAUTHORIZED, detail=detail, headers={"WWW-Authenticate": "Bearer"})
+
+
+async def _authenticate(request: Request, credentials: Optional[HTTPAuthorizationCredentials], db: AsyncSession) -> User:
+    token, from_cookie = None, False
+    if credentials and credentials.scheme.lower() == "bearer":
+        token = credentials.credentials
+    else:
+        token = request.cookies.get(settings.ACCESS_COOKIE_NAME)
+        from_cookie = token is not None
+    if not token:
+        raise _unauthorised()
+    if from_cookie:
+        require_csrf_header(request)
+
+    payload = decode_token(token, "access")
+    if not payload or not payload.get("sub"):
+        raise _unauthorised("Invalid or expired token")
+
+    # Session must not have been logged out / revoked (covers stolen-cookie reuse after logout).
+    if not await family_is_active(db, payload.get("sid")):
+        raise _unauthorised("Session has ended")
+
+    user = (await db.execute(
+        select(User).where(User.id == payload["sub"], User.is_active == True)  # noqa: E712
+    )).scalar_one_or_none()
+    if not user or user.tenant_id != payload.get("tid"):
+        raise _unauthorised("User not found")
+
+    # A user who has a second factor can only use sessions that passed it.
+    if not payload.get("mfa") and await mfa_enabled(db, user.id):
+        raise _unauthorised("Second factor required")
+
+    request.state.auth = payload
+    return user
+
+
+async def get_session_user(
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    """Authenticated user, even if they still have to enrol a second factor.
+    Only for /auth/* endpoints (session info, enrolment, logout)."""
+    return await _authenticate(request, credentials, db)
 
 
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
-    db: AsyncSession = Depends(get_db),
+    request: Request,
+    user: User = Depends(get_session_user),
 ) -> User:
-    token = credentials.credentials
-    payload = decode_token(token)
-
-    if not payload:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired token",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    user_id: str = payload.get("sub")
-    if not user_id:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token missing subject")
-
-    result = await db.execute(select(User).where(User.id == user_id, User.is_active == True))
-    user = result.scalar_one_or_none()
-
-    if not user:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
-
+    """Authenticated user with a complete session (second factor enrolled where required)."""
+    if request.state.auth.get("setup"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=MFA_SETUP_REQUIRED)
     return user
 
 
@@ -40,12 +79,10 @@ async def get_current_tenant(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Tenant:
-    result = await db.execute(select(Tenant).where(Tenant.id == current_user.tenant_id, Tenant.is_active == True))
+    result = await db.execute(select(Tenant).where(Tenant.id == current_user.tenant_id, Tenant.is_active == True))  # noqa: E712
     tenant = result.scalar_one_or_none()
-
     if not tenant:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tenant not found or inactive")
-
     return tenant
 
 

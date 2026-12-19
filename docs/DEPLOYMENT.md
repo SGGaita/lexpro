@@ -29,6 +29,10 @@ The database is hosted PostgreSQL (Neon, added from the Vercel Marketplace). Doc
    | `APP_BASE_URL` | `https://<your-domain>` | |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | optional | Redirect: `https://<your-domain>/api/v1/gcal/oauth/callback` |
 
+   Preview deployments need their own `ENVIRONMENT=staging`, `SECRET_KEY` and `ENCRYPTION_KEY` (different values from production). Without a fixed `SECRET_KEY`, each serverless instance would invent its own and sessions would break at random.
+
+   Optional auth settings (defaults shown): `ACCESS_TOKEN_EXPIRE_MINUTES=15`, `REFRESH_TOKEN_EXPIRE_DAYS=14`, `LOGIN_MAX_FAILURES=5`, `LOGIN_LOCKOUT_MINUTES=15`, `MFA_REQUIRED_ROLES=Admin,Senior Partner,Partner`.
+
 5. **Deploy.** Pushing to `main` deploys production; every PR gets a preview URL with both services.
 6. **Check it.** `https://<deployment>/api/health` returns `{"status":"healthy","environment":"production"}`; `/` loads the app; `/prototype` loads the prototype. Then create the first firm at `/onboarding`.
 
@@ -42,3 +46,10 @@ The database is hosted PostgreSQL (Neon, added from the Vercel Marketplace). Doc
 
 - Docker: `cp .env.example .env`, fill it in, `docker compose up --build` → http://localhost (API docs at `/api/docs`).
 - Without Docker: `vercel dev` from the repo root runs both services, or run uvicorn and `npm run dev` separately with `NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1`.
+
+## Sessions and sign-in (issue #2)
+
+- Sign-in sets two httpOnly cookies: `lexpro_access` (15 min, path `/api`) and `lexpro_refresh` (14 days, path `/api/v1/auth`, rotated on every use). Both are `Secure` outside development and `SameSite=Lax`. No token is ever readable from JavaScript.
+- Every state-changing request must send `X-LexPro-CSRF: 1`; `lib/api.js` does this.
+- New tables `refresh_tokens`, `user_mfa` and `auth_throttle` are created at startup by `create_all` until Alembic lands (#4).
+- Admins, Senior Partners and Partners must set up two-step verification before using the app. A firm admin can reset a colleague's two-step verification from the Staff page.

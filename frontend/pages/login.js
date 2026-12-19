@@ -13,27 +13,63 @@ import { useApp } from "../context/AppContext";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login } = useApp();
+  const { login, verifyMfa } = useApp();
 
+  const [step, setStep] = useState("password"); // password | firm | mfa
+  const [firms, setFirms] = useState([]);
+  const [code, setCode] = useState("");
+  const [useRecovery, setUseRecovery] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleLogin = async (e) => {
-    e.preventDefault();
+  const finish = (res) => {
+    if (res.recovery_codes_remaining !== undefined && res.recovery_codes_remaining <= 3) {
+      router.push("/settings/security?low_codes=1");
+    } else {
+      router.push(res.mfa_setup_required ? "/settings/security" : "/dashboard");
+    }
+  };
+
+  const handleAnswer = (res) => {
+    if (res.status === "select_firm") { setFirms(res.firms); setStep("firm"); }
+    else if (res.status === "mfa_required") { setCode(""); setStep("mfa"); }
+    else finish(res);
+  };
+
+  const run = async (fn) => {
     setError("");
     setLoading(true);
     try {
-      await login(email, password);
-      router.push("/dashboard");
+      await fn();
     } catch (err) {
-      setError(err.message || "Invalid email or password");
+      if (err.status === 401 && step === "mfa" && /expired/i.test(err.message)) {
+        setStep("password");
+        setPassword("");
+      }
+      setError(err.message || "Something went wrong");
     } finally {
       setLoading(false);
     }
   };
+
+  const handleLogin = (e) => {
+    e.preventDefault();
+    run(async () => handleAnswer(await login(email, password)));
+  };
+
+  const chooseFirm = (tenantId) => run(async () => handleAnswer(await login(email, password, tenantId)));
+
+  const handleCode = (e) => {
+    e.preventDefault();
+    run(async () => finish(await verifyMfa(code)));
+  };
+
+  const backToPassword = () => { setStep("password"); setError(""); setCode(""); };
+
+  const sessionExpired = router.query.expired === "1";
 
   return (
     <Box sx={{
@@ -106,9 +142,18 @@ export default function LoginPage() {
             textTransform: "uppercase", letterSpacing: "0.12em",
             mb: 3, textAlign: "center",
           }}>
-            Sign in to your account
+            {step === "password" && "Sign in to your account"}
+            {step === "firm" && "Choose a firm"}
+            {step === "mfa" && "Two-step verification"}
           </Typography>
 
+          {sessionExpired && step === "password" && !error && (
+            <Alert severity="info" sx={{ mb: 2, fontSize: "0.75rem" }}>
+              Your session ended. Please sign in again.
+            </Alert>
+          )}
+
+          {step === "password" && (
           <form onSubmit={handleLogin}>
             <Box sx={{ display: "flex", flexDirection: "column", gap: 2, mb: 2 }}>
               <TextField
@@ -134,7 +179,7 @@ export default function LoginPage() {
                 InputProps={{
                   endAdornment: (
                     <InputAdornment position="end">
-                      <IconButton size="small" onClick={() => setShowPw(!showPw)} tabIndex={-1}>
+                      <IconButton size="small" onClick={() => setShowPw(!showPw)} tabIndex={-1} aria-label={showPw ? "Hide password" : "Show password"}>
                         {showPw
                           ? <VisibilityOffIcon sx={{ fontSize: 16, color: "var(--text-muted)" }} />
                           : <VisibilityIcon sx={{ fontSize: 16, color: "var(--text-muted)" }} />
@@ -145,38 +190,89 @@ export default function LoginPage() {
                 }}
               />
             </Box>
-
-            {error && (
-              <Alert
-                severity="error"
-                sx={{
-                  mb: 2, fontSize: "0.75rem",
-                  background: "rgba(231,76,60,0.08)",
-                  color: "#E74C3C",
-                  border: "1px solid rgba(231,76,60,0.2)",
-                  "& .MuiAlert-icon": { fontSize: 18 },
-                }}
-              >
-                {error}
-              </Alert>
-            )}
-
-            <Button
-              type="submit"
-              variant="contained"
-              fullWidth
-              disabled={loading}
-              sx={{
-                py: 1.5, fontSize: "0.88rem",
-                fontWeight: 600, borderRadius: "8px", textTransform: "none",
-              }}
-            >
-              {loading
-                ? <CircularProgress size={18} sx={{ color: "#0A0F1A" }} />
-                : "Sign In →"
-              }
-            </Button>
+            <ErrorBox error={error} />
+            <SubmitButton loading={loading} label="Sign In →" />
           </form>
+          )}
+
+          {step === "firm" && (
+            <Box>
+              <Typography sx={{ fontSize: "0.8rem", color: "var(--text-secondary)", mb: 2 }}>
+                {email} has an account at more than one firm. Which one do you want to open?
+              </Typography>
+              <Box sx={{ display: "flex", flexDirection: "column", gap: 1, mb: 2 }}>
+                {firms.map((f) => (
+                  <Box
+                    key={f.id}
+                    component="button"
+                    type="button"
+                    disabled={loading}
+                    onClick={() => chooseFirm(f.id)}
+                    sx={{
+                      display: "flex", alignItems: "center", gap: 1.5, width: "100%",
+                      p: 1.5, borderRadius: "10px", cursor: "pointer", textAlign: "left",
+                      background: "var(--bg-elevated)", border: "1px solid var(--border)",
+                      color: "var(--text-primary)", font: "inherit",
+                      "&:hover, &:focus-visible": { borderColor: "var(--accent-gold)", outline: "none" },
+                    }}
+                  >
+                    <Box sx={{
+                      width: 32, height: 32, borderRadius: "8px", flexShrink: 0,
+                      background: f.color || "#D4A843", color: "#0A0F1A",
+                      display: "flex", alignItems: "center", justifyContent: "center",
+                      fontSize: "0.65rem", fontWeight: 700,
+                    }}>
+                      {f.logo || f.name.slice(0, 2).toUpperCase()}
+                    </Box>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography sx={{ fontSize: "0.85rem", fontWeight: 600 }}>{f.name}</Typography>
+                      {f.location && <Typography sx={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>{f.location}</Typography>}
+                    </Box>
+                  </Box>
+                ))}
+              </Box>
+              <ErrorBox error={error} />
+              <Button fullWidth onClick={backToPassword} sx={{ textTransform: "none", fontSize: "0.8rem" }}>
+                ← Use a different account
+              </Button>
+            </Box>
+          )}
+
+          {step === "mfa" && (
+            <form onSubmit={handleCode}>
+              <Typography sx={{ fontSize: "0.8rem", color: "var(--text-secondary)", mb: 2 }}>
+                {useRecovery
+                  ? "Enter one of the recovery codes you saved when you set up two-step verification. Each code works once."
+                  : "Open your authenticator app and enter the 6-digit code for LexPro."}
+              </Typography>
+              <TextField
+                label={useRecovery ? "Recovery code" : "6-digit code"}
+                value={code}
+                onChange={(e) => setCode(useRecovery ? e.target.value : e.target.value.replace(/\D/g, "").slice(0, 6))}
+                size="small"
+                required
+                fullWidth
+                autoFocus
+                autoComplete="one-time-code"
+                inputProps={useRecovery ? {} : { inputMode: "numeric", pattern: "[0-9]{6}", maxLength: 6 }}
+                sx={{ mb: 2, "& input": { letterSpacing: useRecovery ? "0.05em" : "0.4em", fontSize: "1.1rem" } }}
+              />
+              <ErrorBox error={error} />
+              <SubmitButton loading={loading} label="Verify →" />
+              <Box sx={{ display: "flex", justifyContent: "space-between", mt: 1.5 }}>
+                <Button size="small" onClick={() => { setUseRecovery(!useRecovery); setCode(""); setError(""); }}
+                  sx={{ textTransform: "none", fontSize: "0.75rem" }}>
+                  {useRecovery ? "Use authenticator code" : "Use a recovery code"}
+                </Button>
+                <Button size="small" onClick={backToPassword} sx={{ textTransform: "none", fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                  Cancel
+                </Button>
+              </Box>
+              <Typography sx={{ fontSize: "0.7rem", color: "var(--text-muted)", mt: 2 }}>
+                Lost your phone and your recovery codes? Ask your firm's admin to reset two-step verification for you.
+              </Typography>
+            </form>
+          )}
         </Box>
 
         {/* Register link */}
@@ -193,5 +289,37 @@ export default function LoginPage() {
 
       </Box>
     </Box>
+  );
+}
+
+function ErrorBox({ error }) {
+  if (!error) return null;
+  return (
+    <Alert
+      severity="error"
+      sx={{
+        mb: 2, fontSize: "0.75rem",
+        background: "rgba(231,76,60,0.08)",
+        color: "#E74C3C",
+        border: "1px solid rgba(231,76,60,0.2)",
+        "& .MuiAlert-icon": { fontSize: 18 },
+      }}
+    >
+      {error}
+    </Alert>
+  );
+}
+
+function SubmitButton({ loading, label }) {
+  return (
+    <Button
+      type="submit"
+      variant="contained"
+      fullWidth
+      disabled={loading}
+      sx={{ py: 1.5, fontSize: "0.88rem", fontWeight: 600, borderRadius: "8px", textTransform: "none" }}
+    >
+      {loading ? <CircularProgress size={18} sx={{ color: "#0A0F1A" }} /> : label}
+    </Button>
   );
 }

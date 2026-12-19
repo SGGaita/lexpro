@@ -17,12 +17,7 @@ def _to_naive_utc(v):
 class LoginRequest(BaseModel):
     email: str
     password: str
-
-class TokenResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    user: "UserOut"
-    tenant: "TenantOut"
+    tenant_id: Optional[str] = None  # set after the firm picker when an email is in several firms
 
 
 # ─── Tenant ───────────────────────────────────────────────────────────────────
@@ -483,12 +478,11 @@ class OnboardingRequest(BaseModel):
 
 
 class OnboardingResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
+    status: str = "ok"
+    mfa_setup_required: bool = False
     user: "UserOut"
     tenant: "TenantOut"
 
 
 # Forward refs
-TokenResponse.model_rebuild()
 OnboardingResponse.model_rebuild()

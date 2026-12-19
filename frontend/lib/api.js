@@ -9,33 +9,67 @@ function getBaseUrl() {
   return process.env.NEXT_PUBLIC_API_URL || "/api/v1";
 }
 
-function getToken() {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("lexpro_token");
+// Sessions live in httpOnly cookies set by the API: nothing here can read a token.
+// Every call sends the cookies plus a CSRF header, and a 401 triggers one silent refresh.
+const CSRF_HEADER = { "X-LexPro-CSRF": "1" };
+const NO_REFRESH = ["/auth/login", "/auth/refresh", "/auth/logout", "/auth/mfa/verify"];
+
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function emit(name, detail) {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(name, { detail }));
+}
+
+let refreshing = null;
+function refreshSession() {
+  // Single flight: parallel 401s share one refresh call.
+  if (!refreshing) {
+    refreshing = fetch(`${getBaseUrl()}/auth/refresh`, {
+      method: "POST",
+      credentials: "include",
+      headers: CSRF_HEADER,
+    })
+      .then((r) => r.ok)
+      .catch(() => false)
+      .finally(() => { setTimeout(() => { refreshing = null; }, 0); });
+  }
+  return refreshing;
+}
+
+async function send(path, init = {}, retried = false) {
+  const res = await fetch(`${getBaseUrl()}${path}`, {
+    ...init,
+    credentials: "include",
+    headers: { ...CSRF_HEADER, ...(init.headers || {}) },
+  });
+
+  if (res.status === 401 && !retried && !NO_REFRESH.some((p) => path.startsWith(p))) {
+    if (await refreshSession()) return send(path, init, true);
+    emit("lexpro:session-expired");
+  }
+  if (res.status === 403) {
+    const body = await res.clone().json().catch(() => ({}));
+    if (body.detail === "mfa_setup_required") emit("lexpro:mfa-setup-required");
+  }
+  return res;
 }
 
 async function request(method, path, body = null) {
-  const token = getToken();
-  const headers = { "Content-Type": "application/json" };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-
-  const res = await fetch(`${getBaseUrl()}${path}`, {
+  const res = await send(path, {
     method,
-    headers,
+    headers: body ? { "Content-Type": "application/json" } : {},
     body: body ? JSON.stringify(body) : null,
   });
 
-  if (res.status === 401) {
-    localStorage.removeItem("lexpro_token");
-    localStorage.removeItem("lexpro_user");
-    localStorage.removeItem("lexpro_tenant");
-    window.location.href = "/";
-    return;
-  }
-
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: "Request failed" }));
-    throw new Error(err.detail || `HTTP ${res.status}`);
+    const detail = typeof err.detail === "string" ? err.detail : `HTTP ${res.status}`;
+    throw new ApiError(detail, res.status);
   }
 
   if (res.status === 204) return null;
@@ -51,9 +85,20 @@ const api = {
 
   // Auth
   auth: {
-    tenants: () => request("GET", "/auth/tenants"),
-    login: (email, password) => request("POST", "/auth/login", { email, password }),
+    login: (email, password, tenantId) =>
+      request("POST", "/auth/login", { email, password, ...(tenantId ? { tenant_id: tenantId } : {}) }),
+    verifyMfa: (code) => request("POST", "/auth/mfa/verify", { code }),
+    session: () => request("GET", "/auth/session"),
+    logout: () => request("POST", "/auth/logout"),
     me: () => request("GET", "/auth/me"),
+    mfa: {
+      status: () => request("GET", "/auth/mfa"),
+      setup: () => request("POST", "/auth/mfa/setup"),
+      enable: (code) => request("POST", "/auth/mfa/enable", { code }),
+      recoveryCodes: (code) => request("POST", "/auth/mfa/recovery-codes", { code }),
+      disable: (password, code) => request("POST", "/auth/mfa/disable", { password, code }),
+      resetFor: (userId) => request("POST", `/auth/mfa/reset/${userId}`),
+    },
   },
 
   // Dashboard
@@ -102,29 +147,17 @@ const api = {
       return request("GET", `/documents${q ? "?" + q : ""}`);
     },
     upload: async (formData) => {
-      const token = getToken();
-      const res = await fetch(`${getBaseUrl()}/documents/upload`, {
-        method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        body: formData, // multipart — browser sets Content-Type with boundary
-      });
-      if (res.status === 401) {
-        localStorage.removeItem("lexpro_token");
-        window.location.href = "/";
-        return;
-      }
+      // multipart — the browser sets Content-Type with the boundary
+      const res = await send("/documents/upload", { method: "POST", body: formData });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ detail: "Upload failed" }));
-        throw new Error(err.detail || `HTTP ${res.status}`);
+        throw new ApiError(err.detail || `HTTP ${res.status}`, res.status);
       }
       return res.json();
     },
     download: async (id, name) => {
-      const token = getToken();
-      const res = await fetch(`${getBaseUrl()}/documents/${id}/download`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!res.ok) throw new Error("Download failed");
+      const res = await send(`/documents/${id}/download`);
+      if (!res.ok) throw new ApiError("Download failed", res.status);
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");

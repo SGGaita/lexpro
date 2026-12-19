@@ -8,9 +8,9 @@ POST /api/v1/onboarding/register        → create tenant + admin user + storage
                                           returns a JWT so the firm is immediately logged in
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import func, select
 from botocore.config import Config
 
 from app.database import get_db
@@ -19,7 +19,8 @@ from app.schemas import (
     OnboardingRequest, OnboardingResponse, StorageSetup,
     UserOut, TenantOut,
 )
-from app.auth.jwt import hash_password, create_access_token
+from app.auth.jwt import hash_password
+from app.auth.sessions import issue_session, require_csrf_header
 from app.config import settings
 
 router = APIRouter(prefix="/onboarding", tags=["Onboarding"])
@@ -104,14 +105,15 @@ async def verify_storage(body: StorageSetup):
 # ─── Register (public, no auth) ───────────────────────────────────────────────
 
 @router.post("/register", response_model=OnboardingResponse, status_code=201)
-async def register_firm(body: OnboardingRequest, db: AsyncSession = Depends(get_db)):
+async def register_firm(body: OnboardingRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     """
     Create a new tenant, admin user, and (optionally) storage config in one transaction.
-    Returns a JWT so the firm lands directly on the dashboard after signup.
+    Sets session cookies so the firm lands directly in the app after signup.
     """
+    require_csrf_header(request)
 
     # ── 1. Guard: email must be unique across the whole platform ──────────────
-    existing = await db.execute(select(User).where(User.email == body.admin.email))
+    existing = await db.execute(select(User).where(func.lower(User.email) == body.admin.email.strip().lower()))
     if existing.scalar_one_or_none():
         raise HTTPException(400, detail="An account with this email already exists.")
 
@@ -177,16 +179,11 @@ async def register_firm(body: OnboardingRequest, db: AsyncSession = Depends(get_
     await db.refresh(tenant)
     await db.refresh(user)
 
-    # ── 8. Issue JWT — firm is immediately authenticated ──────────────────────
-    token = create_access_token({
-        "sub": user.id,
-        "tenant_id": user.tenant_id,
-        "role": user.role.value,
-        "name": user.name,
-    })
+    # ── 8. Start a session — the new firm admin is signed in straight away ────
+    flags = await issue_session(response, db, user, request, mfa_verified=False)
 
     return OnboardingResponse(
-        access_token=token,
+        mfa_setup_required=flags["mfa_setup_required"],
         user=UserOut.model_validate(user),
         tenant=TenantOut.model_validate(tenant),
     )

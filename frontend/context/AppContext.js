@@ -1,42 +1,73 @@
-import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
+import { useRouter } from "next/router";
 import api from "../lib/api";
+
+const LEGACY_KEYS = ["lexpro_token", "lexpro_user", "lexpro_tenant"];
+const EMPTY_DATA = { clients: [], cases: [], invoices: [], documents: [], events: [], timeEntries: [], staff: [] };
 
 const AppContext = createContext(null);
 
 export function AppProvider({ children }) {
+  const router = useRouter();
+  const [mfaSetupRequired, setMfaSetupRequired] = useState(false);
+  const authRef = useRef(false);
   const [currentTenant, setCurrentTenant] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
   const [tenants, setTenants] = useState([]);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [tenantData, setTenantData] = useState({
-    clients: [], cases: [], invoices: [], documents: [],
-    events: [], timeEntries: [], staff: [],
-  });
+  const [tenantData, setTenantData] = useState(EMPTY_DATA);
   const [stats, setStats] = useState({
     activeCases: 0, totalClients: 0, totalStaff: 0,
     pendingInvoices: 0, overdueInvoices: 0, totalRevenue: 0,
     totalBilled: 0, unbilledHours: 0, upcomingHearings: 0, collectionRate: 0,
   });
 
-  useEffect(() => {
-    const token = localStorage.getItem("lexpro_token");
-    const savedUser = localStorage.getItem("lexpro_user");
-    const savedTenant = localStorage.getItem("lexpro_tenant");
-    if (token && savedUser && savedTenant) {
-      try {
-        setCurrentUser(JSON.parse(savedUser));
-        setCurrentTenant(JSON.parse(savedTenant));
-        setIsAuthenticated(true);
-      } catch (_) {}
-    }
-    setLoading(false);
+  const applySession = useCallback((res) => {
+    setCurrentUser(res.user);
+    setCurrentTenant(res.tenant);
+    setMfaSetupRequired(Boolean(res.mfa_setup_required));
+    setIsAuthenticated(true);
+    authRef.current = true;
   }, []);
 
+  const clearSession = useCallback(() => {
+    authRef.current = false;
+    setCurrentUser(null);
+    setCurrentTenant(null);
+    setMfaSetupRequired(false);
+    setIsAuthenticated(false);
+    setTenantData(EMPTY_DATA);
+  }, []);
+
+  // Restore the session from the httpOnly cookie (the API refreshes it if needed).
   useEffect(() => {
-    if (!isAuthenticated) return;
+    try { LEGACY_KEYS.forEach((k) => localStorage.removeItem(k)); } catch (_) {}
+    api.auth.session()
+      .then(applySession)
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [applySession]);
+
+  useEffect(() => {
+    const onExpired = () => {
+      if (!authRef.current) return; // anonymous visitors aren't redirected
+      clearSession();
+      router.replace("/login?expired=1");
+    };
+    const onSetup = () => setMfaSetupRequired(true);
+    window.addEventListener("lexpro:session-expired", onExpired);
+    window.addEventListener("lexpro:mfa-setup-required", onSetup);
+    return () => {
+      window.removeEventListener("lexpro:session-expired", onExpired);
+      window.removeEventListener("lexpro:mfa-setup-required", onSetup);
+    };
+  }, [clearSession, router]);
+
+  useEffect(() => {
+    if (!isAuthenticated || mfaSetupRequired) return;
     refreshAll();
-  }, [isAuthenticated]);
+  }, [isAuthenticated, mfaSetupRequired]);
 
   const refreshAll = useCallback(async () => {
     try {
@@ -68,31 +99,30 @@ export function AppProvider({ children }) {
     }
   }, []);
 
-  const login = async (email, password) => {
-    const res = await api.auth.login(email, password);
-    localStorage.setItem("lexpro_token", res.access_token);
-    localStorage.setItem("lexpro_user", JSON.stringify(res.user));
-    localStorage.setItem("lexpro_tenant", JSON.stringify(res.tenant));
-    setCurrentUser(res.user);
-    setCurrentTenant(res.tenant);
-    setIsAuthenticated(true);
+  // Returns the API's answer: status "ok" (signed in), "select_firm" or "mfa_required".
+  const login = async (email, password, tenantId) => {
+    const res = await api.auth.login(email, password, tenantId);
+    if (res.status === "ok") applySession(res);
     return res;
   };
 
-  const logout = () => {
-    localStorage.removeItem("lexpro_token");
-    localStorage.removeItem("lexpro_user");
-    localStorage.removeItem("lexpro_tenant");
-    setCurrentUser(null);
-    setCurrentTenant(null);
-    setIsAuthenticated(false);
-    setTenantData({ clients: [], cases: [], invoices: [], documents: [], events: [], timeEntries: [], staff: [] });
+  const verifyMfa = async (code) => {
+    const res = await api.auth.verifyMfa(code);
+    applySession(res);
+    return res;
+  };
+
+  const logout = async () => {
+    try { await api.auth.logout(); } catch (_) {}
+    clearSession();
+    router.replace("/login");
   };
 
   return (
     <AppContext.Provider value={{
       currentTenant, currentUser, tenants, isAuthenticated, loading,
-      tenantData, stats, login, logout, refreshAll,
+      tenantData, stats, login, verifyMfa, logout, refreshAll,
+      applySession, mfaSetupRequired, setMfaSetupRequired,
     }}>
       {children}
     </AppContext.Provider>

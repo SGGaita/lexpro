@@ -82,6 +82,12 @@ export default function Sidebar() {
           >
             <Typography sx={{ fontSize: "0.8rem" }}>Settings</Typography>
           </MenuItem>
+          <MenuItem
+            onClick={() => { setAnchorEl(null); router.push("/settings/security"); }}
+            sx={{ gap: 1.25, py: 1 }}
+          >
+            <Typography sx={{ fontSize: "0.8rem" }}>Security &amp; two-step verification</Typography>
+          </MenuItem>
         </Menu>
       </Box>
       <Divider />
