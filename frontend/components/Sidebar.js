@@ -90,6 +90,14 @@ export default function Sidebar() {
           >
             <Typography sx={{ fontSize: "0.8rem" }}>Security &amp; two-step verification</Typography>
           </MenuItem>
+          {can("audit.view") && (
+          <MenuItem
+            onClick={() => { setAnchorEl(null); router.push("/audit"); }}
+            sx={{ gap: 1.25, py: 1 }}
+          >
+            <Typography sx={{ fontSize: "0.8rem" }}>Audit log</Typography>
+          </MenuItem>
+          )}
         </Menu>
       </Box>
       <Divider />

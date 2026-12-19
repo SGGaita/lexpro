@@ -50,6 +50,7 @@ class Perm(str, Enum):
     STAFF_MANAGE = "staff.manage"        # add, edit, remove staff; reset two-step verification
     SETTINGS_VIEW = "settings.view"
     SETTINGS_MANAGE = "settings.manage"  # firm profile, storage, integrations
+    AUDIT_VIEW = "audit.view"            # read and export the audit log
 
 
 # Human-readable labels for the docs and the UI.
@@ -81,6 +82,7 @@ PERM_LABELS: dict[Perm, str] = {
     Perm.STAFF_MANAGE: "Manage staff and their access",
     Perm.SETTINGS_VIEW: "View firm settings",
     Perm.SETTINGS_MANAGE: "Change firm settings, storage, integrations",
+    Perm.AUDIT_VIEW: "View and export the audit log",
 }
 
 P = Perm
@@ -106,7 +108,7 @@ ROLE_PERMISSIONS: dict[UserRole, frozenset[Perm]] = {
         P.BILLING_VIEW, P.BILLING_CREATE, P.BILLING_EDIT, P.TIME_VIEW_ALL,
     }),
     UserRole.compliance: frozenset(_READ_PRACTICE | {
-        P.KYC_EDIT, P.KYC_APPROVE, P.CONFLICTS_CHECK, P.BILLING_VIEW,
+        P.KYC_EDIT, P.KYC_APPROVE, P.CONFLICTS_CHECK, P.BILLING_VIEW, P.AUDIT_VIEW,
     }),
 }
 
@@ -157,6 +159,7 @@ def render_markdown() -> str:
         "- **Two-step verification** is required for Admin, Senior Partner and Partner (see `MFA_REQUIRED_ROLES`).",
         "- **Last admin:** a firm can't remove or demote its only Admin.",
         "- Accounts and Compliance are back-office roles: they can read the practice but not change matters.",
+        "- **Audit log** is read-only for everyone, including Admin; the database rejects edits and deletes.",
         "",
     ]
     return "\n".join(lines)

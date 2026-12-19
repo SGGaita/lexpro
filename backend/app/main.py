@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.migrate import run_migrations
 import app.models  # noqa: F401 — registers all model metadata
+import app.audit  # noqa: F401 — registers the audit flush hook
 from app.routers.auth import router as auth_router
 from app.routers.dashboard import router as dashboard_router
 from app.routers.onboarding import router as onboarding_router
@@ -15,6 +16,7 @@ from app.routers import (
 from app.routers.settings import router as settings_router
 from app.routers.gcal import router as gcal_router
 from app.routers.kyc import router as kyc_router
+from app.routers.audit import router as audit_router
 
 
 @asynccontextmanager
@@ -64,6 +66,7 @@ app.include_router(time_router,      prefix=API)
 app.include_router(settings_router,  prefix=API)
 app.include_router(gcal_router,      prefix=API)
 app.include_router(kyc_router,       prefix=API)
+app.include_router(audit_router,     prefix=API)
 
 # Destructive dev utilities: mounted only in development with ENABLE_ADMIN_ROUTES=true
 if settings.admin_routes_enabled:

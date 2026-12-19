@@ -67,3 +67,10 @@ Money columns are `NUMERIC(14,2)` (exact to the cent); the API still sends plain
 ## Lists and paging
 
 Every list endpoint takes `skip` and `limit` (default 100, max 500) and returns the total in the `X-Total-Count` header. Each list runs a fixed number of queries, whatever the number of rows.
+
+## Audit log (issue #5)
+
+- Every create, update and delete of client data (clients, matters, fee notes and their lines, documents, calendar, time, KYC, staff, firm profile, storage settings) writes an `audit_events` row with a field-level before/after diff, the user, IP and browser. Document downloads are logged too.
+- Recording happens in a SQLAlchemy `before_flush` hook (`backend/app/audit.py`), so new routes are covered automatically. Bulk `update()`/`delete()` statements bypass it and must call `log_event()`.
+- Passwords and storage keys are never copied into the log (shown as `•••`).
+- The table is append-only: a database trigger rejects `UPDATE` and `DELETE`. Admin and Compliance can read and export it at **/audit**.

@@ -6,7 +6,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.jwt import decode_token
-from app.auth.sessions import family_is_active, mfa_enabled, require_csrf_header
+from app.audit import Actor, set_actor
+from app.auth.sessions import client_ip, family_is_active, mfa_enabled, require_csrf_header
 from app.config import settings
 from app.database import get_db
 from app.models import Tenant, User
@@ -52,6 +53,10 @@ async def _authenticate(request: Request, credentials: Optional[HTTPAuthorizatio
         raise _unauthorised("Second factor required")
 
     request.state.auth = payload
+    set_actor(Actor(
+        tenant_id=user.tenant_id, user_id=user.id, user_name=user.name,
+        ip_address=client_ip(request), user_agent=(request.headers.get("user-agent") or "")[:300],
+    ))
     return user
 
 
