@@ -35,7 +35,23 @@ class Settings(BaseSettings):
     # JWT — must be set (>= 32 chars) outside development
     SECRET_KEY: str = ""
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 8  # 8 hours
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 14
+
+    # Sessions live in httpOnly cookies. Secure is forced on outside development.
+    ACCESS_COOKIE_NAME: str = "lexpro_access"
+    REFRESH_COOKIE_NAME: str = "lexpro_refresh"
+    CSRF_HEADER_NAME: str = "X-LexPro-CSRF"
+
+    # Login throttling (per email+IP, and per IP)
+    LOGIN_MAX_FAILURES: int = 5
+    LOGIN_IP_MAX_FAILURES: int = 30
+    LOGIN_WINDOW_MINUTES: int = 15
+    LOGIN_LOCKOUT_MINUTES: int = 15
+
+    # Roles that must enrol a second factor (comma-separated UserRole values)
+    MFA_REQUIRED_ROLES: str = "Admin,Senior Partner,Partner"
+    MFA_ISSUER: str = "LexPro"
 
     # App
     APP_NAME: str = "LexPro API"
@@ -98,6 +114,14 @@ class Settings(BaseSettings):
     @property
     def is_development(self) -> bool:
         return self.ENVIRONMENT == "development"
+
+    @property
+    def cookie_secure(self) -> bool:
+        return not self.is_development
+
+    @property
+    def mfa_required_roles(self) -> set[str]:
+        return {r.strip() for r in self.MFA_REQUIRED_ROLES.split(",") if r.strip()}
 
     @property
     def admin_routes_enabled(self) -> bool:

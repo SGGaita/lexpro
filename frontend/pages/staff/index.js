@@ -6,6 +6,7 @@ import {
 } from "@mui/material";
 import Layout from "../../components/Layout";
 import api from "../../lib/api";
+import { useApp } from "../../context/AppContext";
 import AddIcon from "@mui/icons-material/Add";
 import SearchIcon from "@mui/icons-material/Search";
 import EditIcon from "@mui/icons-material/Edit";
@@ -468,6 +469,18 @@ function MemberRow({ member, index, selected, onClick, onEdit, onDelete, onSetDe
 // ─── Detail Panel ─────────────────────────────────────────────────────────────
 
 function DetailPanel({ member, index, onEdit, onDelete, onSetDefault, onClose, staffCount }) {
+  const { currentUser } = useApp();
+  const [mfaMsg, setMfaMsg] = useState("");
+  const canResetMfa = currentUser?.role === "Admin" && currentUser?.id !== member?.id;
+  const resetMfa = async () => {
+    if (!window.confirm(`Reset two-step verification for ${member.name}? They'll be signed out everywhere and must set it up again if their role requires it.`)) return;
+    try {
+      await api.auth.mfa.resetFor(member.id);
+      setMfaMsg("Two-step verification reset. They've been signed out.");
+    } catch (e) {
+      setMfaMsg(e.message || "Reset failed.");
+    }
+  };
   if (!member) return null;
   const rc = ROLE_COLOR[member.role] || "#8B9BB4";
   const bgColor = AVATAR_BG[index % AVATAR_BG.length];
@@ -554,6 +567,14 @@ function DetailPanel({ member, index, onEdit, onDelete, onSetDefault, onClose, s
               Set as Default Admin
             </Button>
           )}
+
+          {canResetMfa && (
+            <Button fullWidth variant="outlined" size="small" startIcon={<LockIcon sx={{ fontSize: 14 }} />} onClick={resetMfa}
+              sx={{ fontSize: "0.78rem", borderColor: "var(--border)", color: "var(--text-secondary)", justifyContent: "flex-start" }}>
+              Reset Two-Step Verification
+            </Button>
+          )}
+          {mfaMsg && <Typography sx={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{mfaMsg}</Typography>}
 
           {canDelete ? (
             <Button fullWidth variant="outlined" size="small" startIcon={<DeleteOutlinedIcon sx={{ fontSize: 14 }} />} onClick={() => onDelete(member)}

@@ -6,15 +6,17 @@ import { useApp } from "../context/AppContext";
 
 export default function Layout({ children, title }) {
   const router = useRouter();
-  const { isAuthenticated, loading } = useApp();
+  const { isAuthenticated, loading, mfaSetupRequired } = useApp();
+  const onSecurityPage = router.pathname === "/settings/security";
 
   useEffect(() => {
-    if (!loading && !isAuthenticated) {
-      router.replace("/login");
-    }
-  }, [isAuthenticated, loading]);
+    if (loading) return;
+    if (!isAuthenticated) router.replace("/login");
+    // Roles that need two-step verification can't use the app until it's set up.
+    else if (mfaSetupRequired && !onSecurityPage) router.replace("/settings/security");
+  }, [isAuthenticated, loading, mfaSetupRequired, onSecurityPage]);
 
-  if (loading || !isAuthenticated) return null;
+  if (loading || !isAuthenticated || (mfaSetupRequired && !onSecurityPage)) return null;
 
   return (
     <Box sx={{ display: "flex", minHeight: "100vh" }}>

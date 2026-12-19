@@ -578,7 +578,7 @@ function Success({ firmName }) {
 const STEP_LABELS = ["Firm", "Plan", "Storage", "Connect", "Account", "Done"];
 
 export default function Onboarding() {
-  const { login } = useApp();
+  const { applySession } = useApp();
   const router = useRouter();
 
   const [step, setStep] = useState(0);
@@ -634,10 +634,8 @@ export default function Onboarding() {
         admin: adminData,
         storage: storageData,
       });
-      // Auto-login: store token + user just like the login flow
-      localStorage.setItem("lexpro_token", res.access_token);
-      localStorage.setItem("lexpro_user", JSON.stringify(res.user));
-      localStorage.setItem("lexpro_tenant", JSON.stringify(res.tenant));
+      // The API set the session cookies; tell the app who is signed in.
+      applySession(res);
       setDone(true);
       setStep(99); // success screen
     } catch (e) {

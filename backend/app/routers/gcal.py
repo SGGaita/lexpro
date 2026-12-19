@@ -28,7 +28,7 @@ from pydantic import BaseModel
 from app.database import get_db
 from app.models import GoogleCalendarToken, CalendarEvent, Case, Tenant
 from app.config import settings
-from app.routers.auth import get_current_user, get_current_tenant
+from app.auth.deps import get_current_user, get_current_tenant
 
 logger = logging.getLogger(__name__)
 

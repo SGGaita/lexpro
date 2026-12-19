@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 from sqlalchemy import (
-    Boolean, Float, Text, DateTime, ForeignKey,
+    Boolean, Float, Text, DateTime, ForeignKey, Integer, BigInteger,
     Enum as SAEnum, UniqueConstraint, String
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -146,6 +146,51 @@ class User(Base):
     tenant: Mapped["Tenant"] = relationship("Tenant", back_populates="users")
     assigned_cases: Mapped[list["Case"]] = relationship("Case", back_populates="assigned_user", foreign_keys="Case.assigned_user_id")
     time_entries: Mapped[list["TimeEntry"]] = relationship("TimeEntry", back_populates="user")
+
+
+# ─── Auth: sessions, second factor, login throttle ────────────────────────────
+
+class RefreshToken(Base):
+    """One row per issued refresh token. Only a SHA-256 hash of the token is stored.
+
+    Tokens rotate on every use; all tokens from one login share a ``family_id`` so that
+    re-use of an already-rotated token (a sign of theft) can revoke the whole family.
+    """
+    __tablename__ = "refresh_tokens"
+
+    id: Mapped[str] = uuid_pk()
+    user_id: Mapped[str] = uuid_fk("users.id", nullable=False)
+    tenant_id: Mapped[str] = uuid_fk("tenants.id", nullable=False)
+    family_id: Mapped[str] = mapped_column(UUID(as_uuid=False), nullable=False, index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
+    mfa_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    revoked_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    user_agent: Mapped[str] = mapped_column(String(300), nullable=True)
+    ip_address: Mapped[str] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class UserMFA(Base):
+    """TOTP second factor for a user. ``enabled_at`` is null while enrolment is pending."""
+    __tablename__ = "user_mfa"
+
+    user_id: Mapped[str] = mapped_column(UUID(as_uuid=False), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    secret_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    recovery_codes: Mapped[str] = mapped_column(Text, nullable=True)   # JSON list of SHA-256 hashes
+    last_used_step: Mapped[int] = mapped_column(BigInteger, nullable=True)  # blocks code replay
+    enabled_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class AuthThrottle(Base):
+    """Failed-login counters. Kept in Postgres because serverless instances share no memory."""
+    __tablename__ = "auth_throttle"
+
+    key: Mapped[str] = mapped_column(String(320), primary_key=True)  # "ip:<ip>" or "acct:<email>|<ip>"
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+    window_start: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    locked_until: Mapped[datetime] = mapped_column(DateTime, nullable=True)
 
 
 # ─── Client ───────────────────────────────────────────────────────────────────
