@@ -11,6 +11,10 @@ function getBaseUrl() {
 
 // Sessions live in httpOnly cookies set by the API: nothing here can read a token.
 // Every call sends the cookies plus a CSRF header, and a 401 triggers one silent refresh.
+// Lists are paged by the API (default 100, max 500; total in X-Total-Count).
+// Screens still load whole lists, so ask for the maximum until tables page themselves.
+const LIST_LIMIT = 500;
+
 const CSRF_HEADER = { "X-LexPro-CSRF": "1" };
 const NO_REFRESH = ["/auth/login", "/auth/refresh", "/auth/logout", "/auth/mfa/verify"];
 
@@ -109,7 +113,7 @@ const api = {
   // Clients
   clients: {
     list: (params = {}) => {
-      const q = new URLSearchParams(params).toString();
+      const q = new URLSearchParams({ limit: LIST_LIMIT, ...params }).toString();
       return request("GET", `/clients${q ? "?" + q : ""}`);
     },
     get:    (id)       => request("GET",    `/clients/${id}`),
@@ -121,7 +125,7 @@ const api = {
   // Cases
   cases: {
     list: (params = {}) => {
-      const q = new URLSearchParams(params).toString();
+      const q = new URLSearchParams({ limit: LIST_LIMIT, ...params }).toString();
       return request("GET", `/cases${q ? "?" + q : ""}`);
     },
     get:    (id)       => request("GET",    `/cases/${id}`),
@@ -133,7 +137,7 @@ const api = {
   // Billing
   billing: {
     list: (params = {}) => {
-      const q = new URLSearchParams(params).toString();
+      const q = new URLSearchParams({ limit: LIST_LIMIT, ...params }).toString();
       return request("GET", `/billing${q ? "?" + q : ""}`);
     },
     create: (data) => request("POST", "/billing", data),
@@ -143,7 +147,7 @@ const api = {
   // Documents
   documents: {
     list: (params = {}) => {
-      const q = new URLSearchParams(params).toString();
+      const q = new URLSearchParams({ limit: LIST_LIMIT, ...params }).toString();
       return request("GET", `/documents${q ? "?" + q : ""}`);
     },
     upload: async (formData) => {
@@ -171,7 +175,8 @@ const api = {
 
   // Calendar
   calendar: {
-    list: (upcomingOnly = false) => request("GET", `/calendar${upcomingOnly ? "?upcoming_only=true" : ""}`),
+    list: (upcomingOnly = false) =>
+      request("GET", `/calendar?limit=${LIST_LIMIT}${upcomingOnly ? "&upcoming_only=true" : ""}`),
     create: (data) => request("POST", "/calendar", data),
     update: (id, data) => request("PUT", `/calendar/${id}`, data),
     delete: (id) => request("DELETE", `/calendar/${id}`),
@@ -180,7 +185,7 @@ const api = {
   // Staff
   staff: {
     list: (params = {}) => {
-      const q = new URLSearchParams(params).toString();
+      const q = new URLSearchParams({ limit: LIST_LIMIT, ...params }).toString();
       return request("GET", `/staff${q ? "?" + q : ""}`);
     },
     create: (data) => request("POST", "/staff", data),
@@ -192,7 +197,7 @@ const api = {
   // Time Tracking
   time: {
     list: (params = {}) => {
-      const q = new URLSearchParams(params).toString();
+      const q = new URLSearchParams({ limit: LIST_LIMIT, ...params }).toString();
       return request("GET", `/time${q ? "?" + q : ""}`);
     },
     create: (data) => request("POST", "/time", data),

@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     # Database
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/lexprodb"
 
+    # Apply Alembic migrations when the app starts (needed on Vercel, which has no
+    # entrypoint). Docker runs `python -m app.migrate` first and turns this off.
+    RUN_MIGRATIONS_ON_STARTUP: bool = True
+
     # JWT — must be set (>= 32 chars) outside development
     SECRET_KEY: str = ""
     ALGORITHM: str = "HS256"

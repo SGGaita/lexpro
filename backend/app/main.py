@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
-from app.database import engine, Base
+from app.migrate import run_migrations
 import app.models  # noqa: F401 — registers all model metadata
 from app.routers.auth import router as auth_router
 from app.routers.dashboard import router as dashboard_router
@@ -19,13 +19,9 @@ from app.routers.kyc import router as kyc_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Create all tables on startup (safe — skips existing tables)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-        # Enum values added after the first deploy. create_all doesn't alter existing
-        # types; Alembic (#4) will own this. IF NOT EXISTS keeps it idempotent.
-        for label in ("accounts", "compliance"):
-            await conn.exec_driver_sql(f"ALTER TYPE userrole ADD VALUE IF NOT EXISTS '{label}'")
+    # Schema changes go through Alembic (backend/migrations). See app/migrate.py.
+    if settings.RUN_MIGRATIONS_ON_STARTUP:
+        await run_migrations()
     yield
 
 
@@ -49,6 +45,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Total-Count"],
 )
 
 # ── Routers ────────────────────────────────────────────────────────────────────

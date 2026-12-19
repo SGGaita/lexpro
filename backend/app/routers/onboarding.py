@@ -8,6 +8,8 @@ POST /api/v1/onboarding/register        → create tenant + admin user + storage
                                           returns a JWT so the firm is immediately logged in
 """
 
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import func, select
@@ -153,7 +155,7 @@ async def register_firm(body: OnboardingRequest, request: Request, response: Res
         phone=body.admin.phone,
         hashed_password=hash_password(body.admin.password),
         role=UserRole.admin,
-        billable_rate=0.0,
+        billable_rate=Decimal("0.00"),
         is_active=True,
     )
     db.add(user)
