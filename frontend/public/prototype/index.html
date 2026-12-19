@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LexPro Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* LexPro's own dark navy + gold system; app shell = sidebar + workspace, dialogs for money actions */
+:root{
+  --bg:#0A0F1A; --surface:#111827; --elevated:#1A2436; --card:#1E2D42; --border:#2A3F63;
+  --gold:#D4A843; --gold-hover:#E2BA5C; --ink:#E8DCC8; --ink-2:#9AA9C0;
+  --ok:#3DD68C; --ok-bg:rgba(61,214,140,.14); --warn:#F5B547; --warn-bg:rgba(245,181,71,.14);
+  --bad:#FF7A6B; --bad-bg:rgba(255,122,107,.14); --info:#7DB4F0; --info-bg:rgba(125,180,240,.14);
+  --display:'Cormorant Garamond',Georgia,serif; --body:'DM Sans',system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:400 14px/1.5 var(--body)}
+h1,h2,h3{font-family:var(--display);font-weight:600;margin:0;text-wrap:balance;color:var(--ink)}
+h1{font-size:30px;line-height:1.15} h2{font-size:21px} h3{font-size:17px;font-family:var(--body);font-weight:600}
+p{margin:0}
+a{color:var(--gold)} a:hover{color:var(--gold-hover)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 16px;border-radius:8px;border:1px solid var(--border);background:var(--elevated);color:var(--ink);font-weight:500;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--gold)}
+.btn.primary{background:var(--gold);border-color:var(--gold);color:#0A0F1A;font-weight:600}
+.btn.primary:hover{background:var(--gold-hover)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--ink-2)}
+.btn.ghost:hover{color:var(--ink)}
+.btn[disabled]{opacity:.45;cursor:not-allowed;border-color:var(--border)}
+.btn.sm{min-height:32px;padding:0 12px;font-size:13px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.muted{color:var(--ink-2)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:12px;font-size:12px;font-weight:600;background:rgba(232,220,200,.08);color:var(--ink);white-space:nowrap}
+.chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.warn{background:var(--warn-bg);color:var(--warn)}
+.chip.bad{background:var(--bad-bg);color:var(--bad)} .chip.info{background:var(--info-bg);color:var(--info)}
+.chip.gold{background:rgba(212,168,67,.16);color:var(--gold)}
+.field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:var(--ink-2)}
+.input{height:42px;border:1px solid var(--border);border-radius:8px;padding:0 12px;background:var(--surface);color:var(--ink);width:100%}
+textarea.input{height:84px;padding:10px 12px;resize:vertical}
+.input:focus{border-color:var(--gold);outline:none}
+.err{color:var(--bad);font-size:12px;font-weight:500}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);font-weight:600;padding:10px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:12px;border-bottom:1px solid rgba(42,63,99,.6);vertical-align:middle}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.tablewrap{overflow-x:auto}
+.banner{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:10px;border:1px solid}
+.banner.warn{background:var(--warn-bg);border-color:rgba(245,181,71,.45)}
+.banner.bad{background:var(--bad-bg);border-color:rgba(255,122,107,.45)}
+.banner.info{background:var(--info-bg);border-color:rgba(125,180,240,.4)}
+.banner.ok{background:var(--ok-bg);border-color:rgba(61,214,140,.4)}
+.banner .bar{width:4px;align-self:stretch;border-radius:2px;flex:none}
+.row{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.kpi .v{font-family:var(--display);font-size:30px;font-weight:600;font-variant-numeric:tabular-nums}
+.sr{position:absolute;left:-9999px}
+
+/* shell */
+.app{display:flex;flex-wrap:wrap;min-height:100%}
+.side{flex:1 1 240px;max-width:100%;background:var(--surface);border-right:1px solid var(--border);padding:20px 14px;display:flex;flex-direction:column;gap:18px}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-size:24px;font-weight:700;color:var(--gold)}
+.brand .mark{width:34px;height:34px;border-radius:8px;border:1.5px solid var(--gold);display:grid;place-items:center;font-size:18px}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav button{display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;border-radius:8px;border:0;background:transparent;color:var(--ink-2);cursor:pointer;text-align:left;font-weight:500}
+.nav button:hover{color:var(--ink);background:rgba(232,220,200,.05)}
+.nav button[aria-current="page"]{background:rgba(212,168,67,.12);color:var(--gold)}
+.nav .badge{margin-left:auto;font-size:11px;background:var(--bad);color:#0A0F1A;border-radius:9px;padding:0 6px;font-weight:700}
+.nav .sep{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);padding:10px 12px 4px}
+.main{flex:999 1 560px;min-width:0;display:flex;flex-direction:column}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px 28px;border-bottom:1px solid var(--border);background:var(--bg)}
+.content{padding:28px;display:flex;flex-direction:column;gap:22px;max-width:1240px;width:100%}
+.avatar{width:34px;height:34px;border-radius:17px;background:var(--elevated);border:1px solid var(--border);display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--gold)}
+.crumb{font-size:13px;color:var(--ink-2)} .crumb button{background:none;border:0;color:var(--gold);cursor:pointer;padding:0}
+.tabs{display:flex;gap:22px;border-bottom:1px solid var(--border);overflow-x:auto}
+.tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:12px 2px;color:var(--ink-2);cursor:pointer;font-weight:500;white-space:nowrap}
+.tabs button[aria-selected="true"]{color:var(--gold);border-color:var(--gold)}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-bottom:1px solid rgba(42,63,99,.6)}
+.list li:last-child{border-bottom:0}
+
+/* auth */
+.auth{min-height:100%;display:flex;flex-wrap:wrap}
+.auth .pane{flex:1 1 440px;display:flex;align-items:center;justify-content:center;padding:48px 20px}
+.auth form,.auth .box{width:100%;max-width:400px;display:flex;flex-direction:column;gap:18px}
+.auth .art{flex:1 1 440px;min-height:280px;background:linear-gradient(160deg,#111827 0%,#16213A 100%);border-left:1px solid var(--border);display:flex;flex-direction:column;justify-content:center;gap:16px;padding:56px}
+.auth .art blockquote{margin:0;font-family:var(--display);font-size:30px;line-height:1.25;max-width:460px}
+.code{display:flex;gap:8px} .code input{width:48px;height:56px;text-align:center;font-size:22px;font-variant-numeric:tabular-nums}
+.pick{display:flex;gap:12px;align-items:center;border:1px solid var(--border);border-radius:10px;padding:14px;background:var(--surface);cursor:pointer;text-align:left;width:100%}
+.pick[aria-pressed="true"]{border:2px solid var(--gold)}
+.progress{height:8px;border-radius:4px;background:var(--elevated)} .progress > span{display:block;height:8px;border-radius:4px;background:var(--gold)}
+
+/* overlays */
+.scrim{position:fixed;inset:0;background:rgba(5,8,14,.7);display:flex;align-items:flex-start;justify-content:center;padding:72px 16px;z-index:50;overflow:auto}
+.dialog{background:var(--elevated);border:1px solid var(--border);border-radius:14px;padding:26px;width:100%;max-width:520px;display:flex;flex-direction:column;gap:16px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.steps li{display:flex;gap:12px;align-items:center}
+.steps .dot{width:22px;height:22px;border-radius:11px;border:2px solid var(--border);flex:none}
+.steps .done .dot{background:var(--ok);border-color:var(--ok)}
+.steps .now .dot{border-color:var(--gold);animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(212,168,67,.15)}}
+@media (prefers-reduced-motion:reduce){.steps .now .dot{animation:none}}
+.tour-hole{position:fixed;border:2px solid var(--gold);border-radius:12px;box-shadow:0 0 0 9999px rgba(5,8,14,.72);z-index:60;pointer-events:none;transition:all .2s}
+.tour-card{position:fixed;z-index:61;width:340px;max-width:calc(100% - 32px)}
+.toast{position:fixed;bottom:76px;left:50%;transform:translateX(-50%);background:var(--elevated);border:1px solid var(--gold);color:var(--ink);padding:12px 18px;border-radius:10px;z-index:80;box-shadow:0 10px 30px rgba(0,0,0,.4);font-weight:500}
+.demo{position:fixed;right:16px;bottom:16px;z-index:70;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.demo .menu{max-height:70vh;overflow:auto;background:var(--elevated);border:1px solid var(--border);border-radius:12px;padding:8px;display:flex;flex-direction:column;min-width:220px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.demo .menu button{background:none;border:0;text-align:left;padding:9px 12px;border-radius:8px;color:var(--ink);cursor:pointer}
+.demo .menu button:hover{background:rgba(212,168,67,.1)}
+.demo .menu .h{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);padding:6px 12px}
+
+/* fee note paper + phone */
+.paper{background:#FBF8F1;color:#1B2230;border-radius:6px;padding:36px;display:flex;flex-direction:column;gap:18px;font-size:13px}
+.paper h3{color:#1B2230} .paper table td,.paper table th{color:#1B2230;border-color:#E2DCCD}
+.paper .lh{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:2px solid #A07B2A;padding-bottom:14px}
+.paper .lh .firm{font-family:var(--display);font-size:24px;font-weight:700;color:#7A5C17}
+.phone{width:390px;max-width:100%;height:780px;border-radius:36px;border:10px solid #050810;background:var(--surface);overflow:hidden;display:flex;flex-direction:column;margin:0 auto;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.phone .ph-body{flex:1;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:14px}
+.phone .ph-nav{display:flex;justify-content:space-around;border-top:1px solid var(--border);padding:8px 0 14px;background:var(--bg)}
+.phone .ph-nav span{font-size:11px;color:var(--ink-2);display:flex;flex-direction:column;align-items:center;gap:3px}
+.phone .ph-nav span.on{color:var(--gold);font-weight:600}
+.ico{width:18px;height:18px;flex:none}
+@media (max-width:640px){.content,.top{padding:16px}.auth .art{padding:32px 20px}.code input{width:40px}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="layer"></div>
+<script>
+(function(){
+"use strict";
+var KES=function(n){return "KES "+Math.round(n).toLocaleString("en-KE");};
+var esc=function(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});};
+var ICON={
+ dash:'<path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/>',
+ matter:'<path d="M3 7h18v13H3zM8 7V4h8v3"/>',
+ client:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+ cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+ bill:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
+ shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+ phone:'<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+ time:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>',
+ doc:'<path d="M6 2h9l5 5v15H6zM14 2v6h6"/>',
+ chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.7-1L14.5 3h-5l-.3 2.6a7 7 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.7 1l.3 2.4h5l.3-2.6a7 7 0 0 0 1.7-1l2.4 1 2-3.4-2-1.6c.1-.3.1-.7.1-1z"/>'
+};
+var ic=function(n){return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICON[n]+'</svg>';};
+
+/* ---------------- demo data ---------------- */
+var ARO_MIN=120000; // illustrative only
+function fresh(){
+ return {
+  view:"sign-in", authStep:"login", firm:0, profileDone:false, tourDone:false, tour:-1,
+  loginErr:"", profile:{phone:"",rate:""}, profileErr:{},
+  matterTab:"Overview", billingTab:"Fee notes",
+  fn:{ no:"FN-0042", status:"draft", kra:null, override:null, due:"12 Dec 2026",
+    time:[
+     {d:"10 Nov",who:"Achieng O.",desc:"Drafting replying affidavit",h:3,r:10000,on:true},
+     {d:"11 Nov",who:"Achieng O.",desc:"Conference with client",h:1,r:10000,on:true},
+     {d:"12 Nov",who:"J. Mwangi",desc:"Review of pleadings",h:1,r:20000,on:true},
+     {d:"12 Nov",who:"Achieng O.",desc:"Drafting witness statements",h:2,r:10000,on:true}],
+    disb:[{d:"06 Nov",t:"Court filing fees",a:3500,on:true},{d:"09 Nov",t:"Process server",a:2500,on:true}],
+    scaleLine:0, payments:[] },
+  others:[
+   {no:"FN-0039",client:"Kariuki Holdings Ltd",total:12000,paid:0,status:"Issued",due:"30 Nov 2026"},
+   {no:"FN-0041",client:"Kariuki Holdings Ltd",total:51040,paid:51040,status:"Paid",due:"05 Nov 2026"},
+   {no:"FN-0040",client:"Nairobi County Govt.",total:412000,paid:0,status:"Overdue",due:"30 Aug 2026"}],
+  unmatched:[
+   {id:1,when:"12 Nov 09:14",name:"JOHN K. MAINA",phone:"0712 *** 456",amt:45000,ref:"FN0042"},
+   {id:2,when:"11 Nov 16:02",name:"GRACE W.",phone:"0722 *** 118",amt:20000,ref:"KAMAU"},
+   {id:3,when:"10 Nov 11:47",name:"OTIENO P.",phone:"0700 *** 903",amt:15000,ref:"(none)"}],
+  kyc:{status:"In review",items:[
+   {k:"Certificate of incorporation",s:"verified"},{k:"CR12 (current shareholders)",s:"received"},
+   {k:"KRA PIN certificate",s:"verified"},{k:"Directors' ID or passport (2)",s:"missing"},
+   {k:"Beneficial owners declared",s:"missing"},{k:"Source of funds",s:"missing"}]},
+  clientFunds:150000, dialog:null, toast:"", demoOpen:false
+ };
+}
+/* ================= extension: every remaining screen ================= */
+var _fresh=fresh;
+fresh=function(){
+ var s=_fresh();
+ s.role="Fee-earner"; s.clientTab="Overview"; s.reportTab="Profitability"; s.setTab="Firm profile"; s.docFilter="All";
+ s.tasks=[
+  {id:1,t:"Serve witness statements",m:"HCCC E123/2026",due:"20 Nov",c:"",col:"todo"},
+  {id:2,t:"Order official search",m:"LR 209/1234",due:"13 Nov",c:"warn",col:"todo"},
+  {id:3,t:"Draft petition",m:"Succ. E301/2025",due:"24 Nov",c:"",col:"todo"},
+  {id:4,t:"Prepare bundle for mention",m:"HCCC E123/2026",due:"17 Nov",c:"warn",col:"doing"},
+  {id:5,t:"File replying affidavit",m:"ELC E045/2026",due:"Overdue 2 days",c:"bad",col:"doing"},
+  {id:6,t:"Client conference",m:"HCCC E123/2026",due:"Done 11 Nov",c:"ok",col:"done"}];
+ s.timer={running:true,start:Date.now()-((42*60)+18)*1000,matter:"HCCC E123/2026",desc:"Drafting witness statements"};
+ s.timeOther=[{d:"11 Nov",m:"LR 209/1234",desc:"Review of title search",h:1.5,r:10000,bill:true},{d:"10 Nov",m:"—",desc:"Firm CPD session",h:2,r:0,bill:false}];
+ s.events={12:[["Client call","info"]],16:[["Hearing","bad"]],18:[["Mention","bad"]],20:[["Task due","warn"]],25:[["Mention","bad"]],27:[["CPD (Google)",""]]};
+ s.docs=[
+  {id:1,name:"Replying affidavit.pdf",m:"HCCC E123/2026",type:"Pleading",vers:[["v2","10 Nov","A. Odhiambo"],["v1","06 Nov","A. Odhiambo"]],shared:false},
+  {id:2,name:"Plaint (filed).pdf",m:"HCCC E123/2026",type:"Pleading",vers:[["v1","02 Oct","J. Mwangi"]],shared:true},
+  {id:3,name:"Directions order 28 Oct.pdf",m:"HCCC E123/2026",type:"Court order",vers:[["v1","28 Oct","M. Njeri"]],shared:true},
+  {id:4,name:"Sale agreement (draft).docx",m:"LR 209/1234",type:"Contract",vers:[["v3","11 Nov","A. Odhiambo"],["v2","08 Nov","A. Odhiambo"],["v1","04 Nov","A. Odhiambo"]],shared:false}];
+ s.docId=3; s.ai={on:false,summary:false,dates:false,answer:"",credits:312};
+ s.notes=[["J. Mwangi","11 Nov","Client prefers settlement talks after the mention. Keep costs estimate updated."]];
+ s.access={restricted:true,team:[["J. Mwangi","Responsible partner","Full"],["Achieng Odhiambo","Associate","Full"],["Faith Wambui","Accounts","Billing only"]],walls:[["Brian Kiprop","Previously acted for the opposing party","12 Nov · M. Njeri"]]};
+ s.ledger=[["02 Oct","Deposit on account (M-Pesa)","QJK8T2X1LM",200000,0],["06 Nov","Court filing fees","Receipt 0912",0,3500],["09 Nov","Process server","Receipt 1101",0,2500],["12 Nov","Transfer to office: FN-0041","TR-0018",0,44000]];
+ s.approvals=[{id:1,t:"Client-to-office transfer · FN-0041 balance",amt:0,kind:"info",done:true}];
+ s.newMatter={client:"Wanjiku Kamau",title:"Kamau v Baraka Sacco",tpl:"Civil suit (High Court)",names:["Wanjiku Kamau","Baraka Sacco Ltd","Mary Atieno"],ran:false,decision:"",reason:""};
+ s.staff=[["J. Mwangi","Senior Partner","20,000","On","Active","Today 08:02"],["Achieng Odhiambo","Associate","10,000","Off","Active","Today 07:55"],["Mary Njeri","Compliance","—","On","Active","Yesterday"],["Brian Kiprop","Paralegal","4,000","Off","Invited","—"],["Faith Wambui","Accounts","—","On","Active","Today 08:40"]];
+ s.perm={"Create fee notes":"11110010","Issue fee notes":"11100010","Record payments":"11000010","Override ARO minimum":"01100000","Delete clients":"11000000","View audit log":"11000001","View STR register":"01000001","Manage users":"10000000","Manage settings":"10000000"};
+ s.integ={etims:"Connected",mpesa:"Not tested",google:true};
+ s.keys=[["Accounting sync","invoices:read, payments:read","02 Nov 2026","Today 06:00"]]; s.newKey="";
+ s.hooks=[["https://erp.example.co.ke/hooks/lexpro","invoice.paid, matter.created","Healthy"]];
+ s.twofa={step:0}; s.dsr=[["10 Nov","Otieno Paul","Access (copy of data)","10 Dec","Ready"],["03 Nov","Grace Wanjiku","Correction","03 Dec","In progress"]];
+ s.notif={"Hearing or mention tomorrow":[1,1,1,0],"Task due":[1,1,0,0],"Task overdue":[1,1,1,0],"Fee note paid":[1,1,0,0],"Unmatched M-Pesa payment":[1,0,0,0],"KYC review due":[1,1,0,0],"eTIMS submission failed":[1,1,1,0]};
+ s.sub={plan:"Professional",state:"Trial · day 9 of 14"};
+ s.tpls=["Conveyancing: purchase","Civil suit (High Court)","Succession","Company registration"]; s.tplSel=0;
+ s.tplTasks={"Conveyancing: purchase":[["Official search","Paralegal",2],["Review sale agreement","Associate",5],["Obtain consents and clearances","Paralegal",14],["Stamp duty assessment","Associate",21],["Registration and completion","Associate",45]],"Civil suit (High Court)":[["Draft and file plaint","Associate",7],["Serve summons","Paralegal",14],["Prepare list of documents","Associate",30]],"Succession":[["Gazette notice","Paralegal",10],["File petition","Associate",14]],"Company registration":[["Name search","Paralegal",1],["Prepare CR1 and memorandum","Associate",5]]};
+ s.imp={step:0}; s.recon={bank:"",mpesa:"",checked:false,locked:false};
+ s.aro={value:"12,000,000",done:false}; s.boc={items:[],taxed:null};
+ s.docTpl={sel:"Engagement letter",out:false};
+ s.audit=[["12 Nov 08:01","Unknown","Login failed","peter@kariuki.co.ke","Locked after 5 attempts"],["11 Nov 17:20","J. Mwangi","Approved","ARO override FN-0039","Pro bono agreed"],["11 Nov 09:58","A. Odhiambo","Downloaded","Replying affidavit.pdf","v2"]];
+ s.str=[["04 Nov","Otieno Paul","Cash deposit request above usual pattern","Monitoring","—"]];
+ s.invites=[["Peter Kariuki","SMS and email","10 Nov","Joined"]];
+ s.pricing="Monthly"; s.signup=0; s.portalLogin=0; s.credits=[];
+ return s;
+};
+var PUBLIC=["pricing","signup","portal-sign-in"];
+function audit(user,act,rec,det){S.audit.unshift(["12 Nov "+new Date().toTimeString().slice(0,5),user,act,rec,det||""]);}
+
+/* ---- helpers ---- */
+function chip(t,c){return '<span class="chip '+(c||"")+'">'+t+'</span>';}
+function Hd(t,sub,right,crumb,chips){return (crumb?'<nav class="crumb" aria-label="Breadcrumb">'+crumb+'</nav>':'')+'<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-end"><div><h1>'+t+'</h1>'+(chips?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'+chips+'</div>':'')+(sub?'<p class="muted" style="margin-top:6px">'+sub+'</p>':'')+'</div><div style="display:flex;gap:8px;flex-wrap:wrap">'+(right||"")+'</div></div>';}
+function Tb(heads,rows,num){num=num||[];return '<div class="tablewrap"><table><thead><tr>'+heads.map(function(h,i){return '<th'+(num.indexOf(i)>=0?' class="num"':'')+'>'+h+'</th>';}).join("")+'</tr></thead><tbody>'+rows.map(function(r){return '<tr>'+r.map(function(c,i){return '<td'+(num.indexOf(i)>=0?' class="num"':'')+'>'+c+'</td>';}).join("")+'</tr>';}).join("")+'</tbody></table></div>';}
+function Cd(t,inner,right,style){return '<section class="card" style="'+(style||"")+'">'+(t?'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>'+t+'</h2>'+(right||"")+'</div>':'')+inner+'</section>';}
+function Tabs(list,cur,act){return '<div class="tabs" role="tablist">'+list.map(function(t){return '<button type="button" role="tab" aria-selected="'+(cur===t)+'" data-act="'+act+'" data-t="'+t+'">'+t+'</button>';}).join("")+'</div>';}
+function Kpi(l,v,s,col){return '<div class="card kpi"><span class="muted">'+l+'</span><span class="v"'+(col?' style="color:var(--'+col+')"':'')+'>'+v+'</span>'+(s?'<span class="muted" style="font-size:12px">'+s+'</span>':'')+'</div>';}
+function B(t,act,extra,primary){return '<button class="btn'+(primary?" primary":"")+'" type="button" data-act="'+act+'"'+(extra||"")+'>'+t+'</button>';}
+function Bars(rows,max,fmt,target){return '<div style="display:flex;flex-direction:column;gap:10px">'+rows.map(function(r){var w=Math.max(2,Math.round(r[1]/max*100));return '<div style="display:grid;grid-template-columns:150px 1fr 90px;gap:10px;align-items:center;font-size:13px"><span>'+r[0]+'</span><span style="position:relative;height:14px;background:var(--surface);border-radius:4px"><span style="position:absolute;left:0;top:0;bottom:0;width:'+w+'%;background:'+(r[2]||"var(--gold)")+';border-radius:4px"></span>'+(target?'<span style="position:absolute;top:-3px;bottom:-3px;left:'+Math.round(target/max*100)+'%;width:2px;background:var(--ink)"></span>':'')+'</span><span class="num" style="text-align:right;font-variant-numeric:tabular-nums">'+fmt(r[1])+'</span></div>';}).join("")+'</div>';}
+function Cols(rows,max,h){h=h||160;return '<div style="display:flex;align-items:flex-end;gap:6px;height:'+(h+24)+'px;overflow-x:auto">'+rows.map(function(r){return '<div style="flex:1 0 34px;display:flex;flex-direction:column;align-items:center;gap:4px"><div style="display:flex;gap:2px;align-items:flex-end;height:'+h+'px">'+r.slice(1).map(function(v,i){return '<span title="'+(i?"Collected":"Billed")+' KES '+v+'k" style="width:12px;height:'+Math.max(2,Math.round(v/max*h))+'px;background:'+(i?"var(--ok)":"var(--gold)")+';border-radius:3px 3px 0 0"></span>';}).join("")+'</div><span class="muted" style="font-size:11px">'+r[0]+'</span></div>';}).join("")+'</div>';}
+var MONTHS=[["Dec",1900,1500],["Jan",1700,1400],["Feb",2100,1650],["Mar",1950,1800],["Apr",2300,1700],["May",2050,2000],["Jun",2400,1900],["Jul",2200,2100],["Aug",2600,1950],["Sep",2350,2250],["Oct",2500,2200],["Nov",2310,1840]];
+function lsum(){var b=0;S.ledger.forEach(function(l){b+=l[3]-l[4];});return b;}
+
+/* ---- dashboard roles ---- */
+function vDash(){
+ var sel='<label class="sr" for="role">View dashboard as</label><select id="role" class="input" data-chg="role" style="width:auto;height:36px">'+["Fee-earner","Partner","Accounts","Compliance"].map(function(r){return '<option'+(S.role===r?" selected":"")+'>'+r+'</option>';}).join("")+'</select>';
+ if(S.role==="Fee-earner") return vDashboard().replace("· Fee-earner view","· "+sel);
+ var c=fnCalc(), body="";
+ if(S.role==="Partner"){
+  var pend=S.approvals.filter(function(a){return !a.done;});
+  body='<div class="grid">'+Kpi("Collected this month","KES 1.84M","Billed KES 2.31M")+Kpi("Work in progress","KES 612,000","Unbilled time and disbursements")+Kpi("Debtors over 60 days","KES 476,000","9 clients","warn")+Kpi("Team utilisation","71%","Target 75%")+'</div>'+
+  '<div class="row"><div style="flex:2 1 460px;display:flex;flex-direction:column;gap:20px">'+Cd("Billed and collected, last 12 months",Cols(MONTHS,2600)+'<div style="display:flex;gap:16px;font-size:12px">'+chip("Billed","gold")+chip("Collected","ok")+'</div>')+
+  Cd("Matters needing attention",Tb(["Matter","Issue","Owner"],[["County v Contractor","No time recorded in 30 days","J. Mwangi"],["Sale of LR 209/1234","Completion in 5 days, 2 tasks open","A. Odhiambo"],['<a href="#fee-note" data-go="fee-note">FN-0042</a>',S.fn.status==="draft"&&!S.fn.override?"Below ARO minimum, may need override":"Fee note issued","A. Odhiambo"]]))+'</div>'+
+  '<div style="flex:1 1 280px;display:flex;flex-direction:column;gap:20px">'+Cd("Approvals",pend.length?pend.map(function(a){return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span>'+a.t+'</span><span style="display:flex;gap:6px">'+B("Approve","approve",' data-id="'+a.id+'"',true)+'</span></div>';}).join(""):'<p class="muted">Nothing waiting for you.</p>')+
+  Cd("Compliance",'<dl style="margin:0;display:grid;grid-template-columns:1fr auto;gap:8px"><dt class="muted">KYC reviews due</dt><dd style="margin:0">4</dd><dt class="muted">High-risk clients</dt><dd style="margin:0">3</dd><dt class="muted">Reconciliation</dt><dd style="margin:0">'+(S.recon.locked?"November signed off":"October signed off")+'</dd></dl>')+'</div></div>';
+ } else if(S.role==="Accounts"){
+  body='<div class="grid">'+Kpi("Unpaid fee notes",KES(424000+(S.fn.status==="draft"?0:c.bal)),"")+Kpi("Unmatched M-Pesa",String(S.unmatched.length),"",S.unmatched.length?"warn":"")+Kpi("Pending KRA","0","All accepted")+Kpi("Client funds held",KES(lsum()+2313200),"Across 41 matters")+'</div>'+
+  '<div class="row">'+Cd("Drafts to issue",Tb(["Fee note","Client","KES"],S.fn.status==="draft"?[['<a href="#fee-note" data-go="fee-note">FN-0042</a>',"Kariuki Holdings",Math.round(c.total).toLocaleString("en-KE")]]:[["—","No drafts","—"]],[2]),"","flex:1 1 320px")+
+  Cd("To do",'<ul class="list"><li><span style="flex:1">'+S.unmatched.length+' unmatched M-Pesa payments</span><button class="btn sm" type="button" data-act="goto-unmatched">Open</button></li><li><span style="flex:1">November reconciliation '+(S.recon.locked?"signed off":"due 15 Dec")+'</span><button class="btn sm" type="button" data-go="reconciliation">Open</button></li><li><span style="flex:1">Nairobi County Govt. 74 days overdue</span><button class="btn sm" type="button" data-act="toast" data-msg="Reminder sent with statement">Send reminder</button></li></ul>',"","flex:1 1 320px")+'</div>';
+ } else {
+  body='<div class="grid">'+Kpi("KYC reviews due","4","Next 30 days","warn")+Kpi("High-risk clients","3","")+Kpi("Deposits blocked",S.kyc.status==="Verified"?"0":"1","Incomplete KYC",S.kyc.status==="Verified"?"":"bad")+Kpi("Open STR entries",String(S.str.length),"Restricted")+'</div>'+
+  '<div class="row">'+Cd("Needs review",Tb(["Client","Issue",""],[["Kariuki Holdings Ltd",S.kyc.status==="Verified"?"Verified":"KYC in review, PEP owner",'<a href="#kyc" data-go="kyc">Open</a>'],["Otieno Paul","Missing documents",""],["Baraka Sacco Ltd","Annual review due 20 Nov",""]]),"","flex:2 1 420px")+
+  Cd("Registers",'<button class="btn" type="button" data-act="str">Suspicious transaction register</button><button class="btn" type="button" data-act="set-go" data-t="Security">Audit log</button><button class="btn" type="button" data-act="set-go" data-t="Data protection">Data-subject requests</button>',"","flex:1 1 260px")+'</div>';
+ }
+ return shell("dashboard",'<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-end"><div><h1>'+(S.role==="Partner"?"Firm overview":S.role==="Accounts"?"Accounts":"Compliance")+'</h1><p class="muted" style="margin-top:4px">Thursday 12 November 2026 · '+sel+'</p></div></div>'+body);
+}
+
+/* ---- tasks ---- */
+function vTasks(){
+ var col=function(k,n){var items=S.tasks.filter(function(t){return t.col===k;});return '<div style="flex:1 1 260px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;justify-content:space-between"><h3>'+n+'</h3>'+chip(items.length)+'</div>'+
+  items.map(function(t){return '<div class="card" style="padding:12px;gap:8px"><strong style="font-weight:500">'+esc(t.t)+'</strong><span class="muted" style="font-size:12px">'+esc(t.m)+'</span><div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">'+chip(t.due,t.c)+'<span style="display:flex;gap:4px">'+(k!=="todo"?'<button class="btn sm ghost" type="button" data-act="task-mv" data-id="'+t.id+'" data-to="'+(k==="done"?"doing":"todo")+'" aria-label="Move back">Back</button>':'')+(k!=="done"?'<button class="btn sm" type="button" data-act="task-mv" data-id="'+t.id+'" data-to="'+(k==="todo"?"doing":"done")+'">'+(k==="todo"?"Start":"Done")+'</button>':'')+'</span></div></div>';}).join("")+'</div>';};
+ return shell("tasks",Hd("Tasks","Assigned to me · this week",B("New task","task-new","",true))+'<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">'+col("todo","To do")+col("doing","In progress")+col("done","Done")+'</div>');
+}
+
+/* ---- new matter / conflict ---- */
+function conflictResults(){return S.newMatter.names.map(function(n){var l=n.toLowerCase();if(l.indexOf("baraka")>=0)return [n,"Baraka Sacco Ltd","Exact","Client","Baraka Sacco advisory",chip("Conflict","bad")];if(l.indexOf("kamau")>=0)return [n,"W. Kamau","High","Opposing party","ELC E012/2024 (closed)",chip("Review","warn")];return [n,"—","","","",chip("Clear","ok")];});}
+function vNewMatter(){
+ var nm=S.newMatter;
+ return shell("matters",Hd("New matter","Every new matter starts with a conflict check","",'<button type="button" data-go="matters">Matters</button> / New matter')+
+ Cd("Matter details",'<div class="grid"><label class="field" for="nm-c">Client<input id="nm-c" class="input" value="'+esc(nm.client)+'"></label><label class="field" for="nm-t">Matter title<input id="nm-t" class="input" value="'+esc(nm.title)+'"></label><label class="field" for="nm-tp">Template<select id="nm-tp" class="input">'+S.tpls.map(function(t){return '<option'+(t===nm.tpl?" selected":"")+'>'+t+'</option>';}).join("")+'</select></label></div>')+
+ Cd("Names to check",'<div style="display:flex;gap:8px;flex-wrap:wrap">'+nm.names.map(function(n,i){return '<span class="chip">'+esc(n)+' <button type="button" class="btn ghost sm" style="min-height:20px;padding:0 4px" data-act="nm-rm" data-i="'+i+'" aria-label="Remove '+esc(n)+'">×</button></span>';}).join("")+'</div><div style="display:flex;gap:8px;flex-wrap:wrap"><label class="sr" for="nm-n">Add a name</label><input id="nm-n" class="input" style="flex:1 1 240px" placeholder="Add a party, director or related person">'+B("Add","nm-add")+B("Run conflict check","nm-run","",true)+'</div>')+
+ (nm.ran?Cd("Possible matches",Tb(["Searched","Found","Similarity","Where","Matter","Status"],conflictResults()))+
+ Cd("Decision",'<fieldset style="border:0;margin:0;padding:0;display:flex;gap:18px;flex-wrap:wrap"><legend class="sr">Decision</legend>'+[["clear","Clear"],["waive","Waived with written consent"],["decline","Decline matter"]].map(function(o){return '<label style="display:flex;gap:8px;align-items:center"><input type="radio" name="nm-d" value="'+o[0]+'"'+(nm.decision===o[0]?" checked":"")+' data-act="nm-dec"> '+o[1]+'</label>';}).join("")+'</fieldset><label class="field" for="nm-r">Reason (saved on the matter and in the audit log)<textarea id="nm-r" class="input" placeholder="e.g. Baraka Sacco matter closed; written consent received 12 Nov">'+esc(nm.reason)+'</textarea></label><div style="display:flex;justify-content:flex-end;gap:8px">'+B(nm.decision==="decline"?"Record and close":"Open matter","nm-open","",true)+'</div>'):''));
+}
+
+/* ---- matter extra tabs ---- */
+function matterExtra(tab){
+ var c=fnCalc();
+ if(tab==="Tasks") return Cd("Tasks on this matter",'<ul class="list">'+S.tasks.filter(function(t){return t.m==="HCCC E123/2026";}).map(function(t){return '<li><input type="checkbox" aria-label="Done"'+(t.col==="done"?" checked":"")+' data-act="task-tick" data-id="'+t.id+'"><span style="flex:1">'+esc(t.t)+'</span>'+chip(t.due,t.c)+'</li>';}).join("")+'</ul>',B("Add task","task-new"));
+ if(tab==="Client account"){
+  var bal=0,rows=S.ledger.map(function(l){bal+=l[3]-l[4];return [l[0],esc(l[1]),l[2],l[3]?l[3].toLocaleString("en-KE"):"",l[4]?l[4].toLocaleString("en-KE"):"",bal.toLocaleString("en-KE")];});
+  var owed=S.fn.status==="draft"?0:c.bal;
+  return '<div class="grid">'+Kpi("Client funds held",KES(lsum()))+Kpi("Fees owed to office",KES(owed),S.fn.status==="draft"?"FN-0042 not issued yet":"FN-0042")+Kpi("Available to transfer",KES(Math.min(owed,lsum())),"Needs partner approval")+'</div>'+
+  Cd("Ledger",Tb(["Date","Description","Reference","Received","Paid out","Balance (KES)"],rows,[3,4,5]),'<span style="display:flex;gap:8px;flex-wrap:wrap">'+B("Record deposit","deposit")+B("Pay disbursement from client funds","disb-new",' data-from="client"')+B("Transfer to office","transfer","",true)+'</span>');
+ }
+ if(tab==="Documents") return Cd("Documents",Tb(["Name","Type","Version","Shared"],S.docs.filter(function(d){return d.m==="HCCC E123/2026";}).map(function(d){return ['<a href="#document" data-act="doc-open" data-id="'+d.id+'">'+esc(d.name)+'</a>',d.type,d.vers[0][0],d.shared?chip("Yes","ok"):chip("No")];})),B("Upload","doc-up"));
+ if(tab==="Parties") return Cd("Parties",Tb(["Role","Name","Contact"],[["Client","Kariuki Holdings Ltd","Peter Kariuki"],["Opposing party","Nairobi Freight Co.","—"],["Opposing counsel","Odhiambo &amp; Partners","info@odhiambo.example"]]));
+ if(tab==="Access"){var a=S.access;return Cd("Restricted matter",'<label style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-act="acc-toggle"'+(a.restricted?" checked":"")+'> Only the matter team can see this matter, its documents, time and billing</label>')+
+  Cd("Matter team",Tb(["Name","Role","Access",""],a.team.map(function(t,i){return [t[0],t[1],t[2],i?'<button class="btn ghost sm" type="button" data-act="acc-rm" data-i="'+i+'">Remove</button>':""];})),B("Add member","acc-add"))+
+  Cd("Ethical wall",'<p class="muted">These people can never open this matter, even as admins. Attempts are logged.</p>'+Tb(["Name","Reason","Added"],a.walls),B("Wall off a person","wall-add"));}
+ if(tab==="Notes") return Cd("Internal notes",'<ul class="list">'+S.notes.map(function(n){return '<li><span><strong>'+n[0]+'</strong> <span class="muted" style="font-size:12px">'+n[1]+'</span><br>'+esc(n[2])+'</span></li>';}).join("")+'</ul><label class="field" for="note-new">Add a note for the team<textarea id="note-new" class="input"></textarea></label><div>'+B("Add note","note-add","",true)+'</div>');
+ return null;
+}
+
+/* ---- clients / compliance ---- */
+function vClient(){
+ var t=S.clientTab, body="";
+ if(t==="Overview") body='<div class="row">'+Cd("Matters",Tb(["Matter","Status","Next date"],[['<a href="#matter" data-go="matter">HCCC E123 of 2026</a>',chip("Active","ok"),"18 Nov"],["Lease review, Mombasa Rd",chip("Active","ok"),"—"],["Company secretarial 2026",chip("On hold"),"—"]]),"","flex:2 1 420px")+
+  '<div style="flex:1 1 260px;display:flex;flex-direction:column;gap:20px">'+Cd("Balances",'<dl style="margin:0;display:grid;grid-template-columns:1fr auto;gap:8px"><dt class="muted">Client account</dt><dd style="margin:0">'+KES(lsum())+'</dd><dt class="muted">Outstanding fees</dt><dd style="margin:0">'+KES(S.fn.status==="draft"?12000:fnCalc().bal+12000)+'</dd></dl>')+Cd("Details",'<dl style="margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px"><dt class="muted">KRA PIN</dt><dd style="margin:0">P05XXXXXXXZ</dd><dt class="muted">Address</dt><dd style="margin:0">Mombasa Road, Nairobi</dd><dt class="muted">Industry</dt><dd style="margin:0">Logistics</dd></dl>')+'</div></div>';
+ else if(t==="Contacts") body=Cd("Contacts",Tb(["Name","Role","Email","Phone"],[["Peter Kariuki","Director","peter@kariuki.example","+254 711 *** 220"],["Jane Muthoni","Finance","jane@kariuki.example","+254 722 *** 431"]]));
+ else if(t==="Portal access") body=Cd("Portal access",Tb(["Contact","Invited by","Sent","Status"],S.invites.map(function(i){return [i[0],i[1],i[2],chip(i[3],i[3]==="Joined"?"ok":"info")];})),B("Invite to portal","invite","",true));
+ return shell("clients",Hd("Kariuki Holdings Ltd","Client since March 2024",B("Open KYC","kyc-open")+B("New matter","goto-new-matter","",true),'<button type="button" data-go="clients">Clients</button> / Kariuki Holdings Ltd',chip("Corporate")+chip(S.kyc.status==="Verified"?"KYC verified":"KYC in review",S.kyc.status==="Verified"?"ok":"warn")+chip("High risk","bad"))+Tabs(["Overview","Contacts","Portal access"],t,"ctab")+body);
+}
+function vCompliance(){
+ var k=S.kyc.status==="Verified";
+ return shell("compliance",Hd("Compliance","AML/KYC, conflicts and data protection",B("Suspicious transaction register","str")+B("Audit log","set-go",' data-t="Security"'))+
+ '<div class="grid">'+Kpi("KYC reviews due","4","Next 30 days","warn")+Kpi("High-risk clients","3")+Kpi("Deposits blocked",k?"0":"1","",k?"":"bad")+Kpi("Data-subject requests",String(S.dsr.length),"Open")+'</div>'+
+ Cd("Client KYC",Tb(["Client","Type","Risk","KYC","Next review",""],[["Kariuki Holdings Ltd","Corporate",chip("High","bad"),chip(k?"Verified":"In review",k?"ok":"warn"),"12 May 2027",'<a href="#kyc" data-go="kyc">Open</a>'],["Otieno Paul","Individual",chip("Medium","warn"),chip("Missing documents","bad"),"—",""],["Wanjiru Kamau","Individual",chip("Low","ok"),chip("Verified","ok"),"03 Mar 2028",""],["Baraka Sacco Ltd","Corporate",chip("Medium","warn"),chip("Review due","warn"),"20 Nov 2026",""]])));
+}
+
+/* ---- time ---- */
+function hhmmss(ms){var s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return [h,m,x].map(function(v){return v<10?"0"+v:v;}).join(":");}
+function vTime(){
+ var t=S.timer, rows=[];
+ S.timeOther.forEach(function(e){rows.push([e.d,e.m,esc(e.desc),e.h.toFixed(1),e.bill?e.r.toLocaleString("en-KE"):"—",e.bill?(e.h*e.r).toLocaleString("en-KE"):"—",e.bill?chip("Unbilled"):chip("Non-billable")]);});
+ S.fn.time.forEach(function(e){rows.push([e.d,"HCCC E123/2026",e.desc,e.h.toFixed(1),e.r.toLocaleString("en-KE"),(e.h*e.r).toLocaleString("en-KE"),S.fn.status==="draft"?chip("Unbilled"):chip("Billed FN-0042","ok")]);});
+ var bill=S.timeOther.reduce(function(a,e){return a+(e.bill?e.h:0);},0)+17, non=S.timeOther.reduce(function(a,e){return a+(e.bill?0:e.h);},0);
+ return shell("time",Hd("Time","Week of 9 Nov 2026",B("Add entry","time-add")+B("Submit week","toast",' data-msg="Week submitted to J. Mwangi for review"',true))+
+ Cd(t.running?"Timer running":"Timer",'<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end"><div id="timer" style="font-family:var(--display);font-size:42px;font-weight:600;font-variant-numeric:tabular-nums">'+(t.running?hhmmss(Date.now()-t.start):"00:00:00")+'</div>'+
+ '<label class="field" for="tm-m" style="flex:1 1 200px">Matter<select id="tm-m" class="input"><option>HCCC E123/2026</option><option>LR 209/1234</option><option>Succ. E301/2025</option></select></label><label class="field" for="tm-d" style="flex:2 1 240px">What are you working on?<input id="tm-d" class="input" value="'+esc(t.desc)+'"></label>'+(t.running?B("Stop and save","timer-stop","",true):B("Start timer","timer-start","",true))+'</div>')+
+ '<div class="grid">'+Kpi("Billable this week",bill.toFixed(1)+" h","Target 35 h")+Kpi("Non-billable",non.toFixed(1)+" h","Admin, CPD")+Kpi("Unbilled value",S.fn.status==="draft"?"KES 214,500":"KES 134,500")+'</div>'+
+ Cd("Entries",Tb(["Date","Matter","Description","Hours","Rate","KES","Status"],rows,[3,4,5])));
+}
+
+/* ---- documents, viewer, templates ---- */
+function vDocs(){
+ var ms=["All","HCCC E123/2026","LR 209/1234"], list=S.docs.filter(function(d){return S.docFilter==="All"||d.m===S.docFilter;});
+ return shell("documents",Hd("Documents","",B("Templates","goto-templates")+B("Upload","doc-up","",true))+
+ '<div style="display:flex;gap:8px;flex-wrap:wrap">'+ms.map(function(m){return '<button type="button" class="chip '+(S.docFilter===m?"gold":"")+'" style="border:0;cursor:pointer;height:30px" data-act="doc-filter" data-t="'+m+'">'+m+'</button>';}).join("")+'</div>'+
+ Cd("",Tb(["Name","Matter","Type","Version","Last change","Shared with client"],list.map(function(d){return ['<a href="#document" data-act="doc-open" data-id="'+d.id+'">'+esc(d.name)+'</a>',d.m,d.type,d.vers[0][0],d.vers[0][1]+" · "+d.vers[0][2],d.shared?chip("Yes","ok"):chip("No")];}))));
+}
+function curDoc(){return S.docs.filter(function(d){return d.id===S.docId;})[0]||S.docs[0];}
+function vDoc(){
+ var d=curDoc(), ai=S.ai;
+ var page='<div class="paper" style="min-height:560px"><div style="text-align:center;font-weight:700">REPUBLIC OF KENYA<br>IN THE HIGH COURT OF KENYA AT NAIROBI<br>COMMERCIAL DIVISION</div><div style="text-align:center">'+d.m.replace("/"," of ")+'</div><div><strong>'+esc(d.name.replace(/\.(pdf|docx)$/,""))+'</strong></div><p>Sample page for the prototype. The real viewer shows the uploaded file page by page.</p><p'+(ai.dates?' style="background:#FBE7A8"':'')+'>1. Parties to file and exchange witness statements within 14 days of today\'s date.</p><p'+(ai.dates?' style="background:#FBE7A8"':'')+'>2. Mention on 18 November 2026 for confirmation of compliance.</p><p>3. Costs in the cause.</p><p style="text-align:right">DEPUTY REGISTRAR · 28 October 2026</p></div>';
+ var panel;
+ if(!ai.on) panel=Cd("AI assistant",'<p class="muted">AI is off for this firm. An admin can switch it on in Settings. Documents are only processed after that.</p>'+B("Open AI setting","set-go",' data-t="Integrations"'));
+ else panel=Cd("AI assistant",chip("AI-generated · check before relying","warn")+'<div style="display:flex;gap:8px;flex-wrap:wrap">'+B("Summarise","ai-sum","",!ai.summary)+B("Find dates","ai-dates")+'</div>'+
+  (ai.summary?'<div style="font-size:13px;line-height:1.6"><strong>Summary</strong><br>The court directed both parties to file and exchange witness statements within 14 days (p. 1, item 1) and fixed a mention for 18 November 2026 (p. 1, item 2). Costs are in the cause (item 3).</div>':'')+
+  (ai.dates?Tb(["Date","What","Source",""],[["18 Nov 2026","Mention","p. 1, item 2",B("Add to calendar","ai-cal",' data-day="18"')],["11 Nov 2026","Witness statements due","p. 1, item 1",B("Add as task","ai-task")]]):'')+
+  '<form id="ai-q" style="display:flex;gap:8px"><label class="sr" for="aiq">Question</label><input id="aiq" class="input" placeholder="Ask about this matter\'s documents"><button class="btn" type="submit">Ask</button></form>'+(ai.answer?'<p style="font-size:13px">'+ai.answer+'</p>':'')+'<p class="muted" style="font-size:12px">'+ai.credits+' of 1,000 firm credits used this month.</p>');
+ return shell("documents",Hd(esc(d.name),d.m+" · "+d.type,B("Upload new version","doc-ver")+B("Download","toast",' data-msg="Downloads work in the real product"'),'<button type="button" data-go="documents">Documents</button> / '+esc(d.name),chip(d.vers[0][0]+" current","info"))+
+ '<div class="row"><div style="flex:3 1 480px;min-width:0">'+page+'</div><div style="flex:2 1 300px;display:flex;flex-direction:column;gap:20px">'+panel+
+ Cd("Versions",'<ul class="list">'+d.vers.map(function(v,i){return '<li><span style="flex:1"><strong>'+v[0]+'</strong> · '+v[1]+' · '+v[2]+'</span>'+(i?'<button class="btn sm" type="button" data-act="doc-restore" data-i="'+i+'">Restore</button>':chip("Current","info"))+'</li>';}).join("")+'</ul>')+
+ Cd("Sharing",'<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-act="doc-share"'+(d.shared?" checked":"")+'> Share with client in the portal</label>')+'</div></div>');
+}
+function vTemplates(){
+ var t=S.docTpl, list=["Engagement letter","Demand letter","Fee note cover letter"];
+ var letter='<div class="paper"><div class="lh"><div class="firm">Mwangi &amp; Co. Advocates</div><div style="text-align:right">12 November 2026</div></div><p>Kariuki Holdings Ltd<br>Mombasa Road, Nairobi</p><p><strong>RE: '+(t.sel==="Demand letter"?"DEMAND FOR PAYMENT":"ENGAGEMENT")+' · KARIUKI HOLDINGS LTD V NAIROBI FREIGHT CO.</strong></p><p>'+(t.sel==="Demand letter"?"We act for Kariuki Holdings Ltd. Our client's records show that the sum claimed remains unpaid. Take notice that unless payment is made within 7 days we have instructions to proceed without further reference to you.":"Thank you for instructing us. This letter sets out the scope of our work, the fee basis (ARO scale) and who will handle your matter: J. Mwangi, Senior Partner, assisted by Achieng Odhiambo.")+'</p><p>Yours faithfully,<br>Mwangi &amp; Co. Advocates</p></div>';
+ return shell("documents",Hd("Document templates","",B("New template","toast",' data-msg="Template editor opens here"'),'<button type="button" data-go="documents">Documents</button> / Templates')+
+ '<div class="row"><div style="flex:0 1 240px" class="card"><h2>Templates</h2>'+list.map(function(n){return '<button type="button" class="pick" aria-pressed="'+(t.sel===n)+'" data-act="tpl-doc" data-t="'+n+'">'+n+'</button>';}).join("")+'</div>'+
+ '<div style="flex:3 1 480px;display:flex;flex-direction:column;gap:20px">'+Cd(t.sel,'<p class="muted">Merge fields fill from the client and matter you choose.</p><div style="display:flex;gap:8px;flex-wrap:wrap">'+["[Client name]","[Matter title]","[Fee basis]","[Responsible partner]","[Today]"].map(function(f){return chip(f,"gold");}).join("")+'</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="field" for="tpl-m" style="flex:1 1 220px">Matter<select id="tpl-m" class="input"><option>HCCC E123 of 2026</option></select></label>'+B("Generate letter","tpl-gen","",true)+'</div>')+(t.out?letter+'<div>'+B("Save to matter documents","tpl-save","",true)+'</div>':'')+'</div></div>');
+}
+
+/* ---- billing extras ---- */
+function vRecon(){
+ var lt=lsum()+2313200, r=S.recon, b=parseFloat(r.bank.replace(/[, ]/g,""))||0, m=parseFloat(r.mpesa.replace(/[, ]/g,""))||0, diff=lt-b-m;
+ return shell("billing",Hd("Client account reconciliation","November 2026 · all matters",r.locked?chip("Signed off and locked","ok"):B("Save draft","toast",' data-msg="Draft saved"')+B("Sign off and lock","recon-lock",r.checked&&Math.abs(diff)<1?"":" disabled",true),'<button type="button" data-go="billing">Billing</button> / Reconciliation',r.locked?"":chip("Draft","warn"))+
+ '<div class="grid">'+Kpi("Ledger total",KES(lt),"41 matters")+'<div class="card"><label class="field" for="rc-b">Bank statement closing balance, 30 Nov<input id="rc-b" class="input" value="'+esc(r.bank)+'" placeholder="e.g. 2,451,200"'+(r.locked?" disabled":"")+'></label></div><div class="card"><label class="field" for="rc-m">M-Pesa statement closing balance, 30 Nov<input id="rc-m" class="input" value="'+esc(r.mpesa)+'" placeholder="e.g. 12,000"'+(r.locked?" disabled":"")+'></label></div></div>'+
+ (r.locked?'':'<div>'+B("Check difference","recon-check","",false)+' <span class="muted" style="font-size:12px">Demo: bank '+(lt-12000).toLocaleString("en-KE")+' and M-Pesa 12,000 reconcile.</span></div>')+
+ (r.checked?'<div class="banner '+(Math.abs(diff)<1?"ok":"warn")+'"><span class="bar" style="background:var(--'+(Math.abs(diff)<1?"ok":"warn")+')"></span><span>'+(Math.abs(diff)<1?"Difference KES 0. Ledger matches bank plus M-Pesa.":"Difference "+KES(diff)+". Match or explain the items below before sign-off.")+'</span></div>':'')+
+ Cd("Unreconciled items",Tb(["Date","Item","Source","KES"],[["28 Nov","Deposit not yet on statement","Bank","45,000"],["29 Nov","Cheque issued, not yet presented","Bank","-45,000"]],[3])));
+}
+function aroFee(v){var bands=[[1000000,0.0125],[4000000,0.01],[Infinity,0.0075]],left=v,prev=0,out=[],tot=0;bands.forEach(function(b){var span=Math.min(left,b[0]===Infinity?left:b[0]);if(span<=0)return;var f=span*b[1];out.push([(prev?"Next ":"First ")+(b[0]===Infinity?"balance":KES(span)),(b[1]*100).toFixed(2)+"%",KES(f)]);tot+=f;left-=span;prev+=span;});return {tot:Math.max(tot,10000),rows:out};}
+function vAro(){
+ var v=parseFloat(S.aro.value.replace(/[, ]/g,""))||0, r=aroFee(v);
+ return shell("billing",Hd("Scale fee calculator","Advocates (Remuneration) Order",B("Set as matter fee basis","toast",' data-msg="Fee basis saved on Sale of LR 209/1234"',true),'<button type="button" data-go="billing">Billing</button> / Scale fee calculator',chip("Illustrative bands, not the Order","warn"))+
+ '<div class="row"><div style="flex:1 1 320px" class="card"><h2>Inputs</h2><label class="field" for="aro-s">Schedule<select id="aro-s" class="input"><option>Conveyancing: sale or purchase of land</option><option>Leases</option><option>Charges and mortgages</option></select></label><label class="field" for="aro-v">Transaction value, KES<input id="aro-v" class="input" inputmode="numeric" value="'+esc(S.aro.value)+'"></label>'+B("Calculate","aro-calc","",true)+'</div>'+
+ '<div style="flex:2 1 420px;display:flex;flex-direction:column;gap:20px">'+Cd("Minimum scale fee",'<div class="kpi"><span class="v">'+KES(r.tot)+'</span></div><span class="muted">Plus VAT 16% ('+KES(r.tot*0.16)+') and disbursements</span>'+Tb(["Band of value","Rate","Fee"],r.rows,[2]))+
+ '<div class="banner warn"><span class="bar" style="background:var(--warn)"></span><span>These bands are made up for the prototype. The real calculator loads versioned scale tables from the official Order, checked by the compliance officer.</span></div></div></div>');
+}
+function vBoc(){
+ var b=S.boc, tot=b.items.reduce(function(a,i){return a+i[4];},0);
+ return shell("billing",Hd("Bill of costs","HCCC E123 of 2026 · Advocate–client",B("Export Word","toast",' data-msg="Exports download in the real product"')+B("Record taxation ruling","boc-tax",b.items.length?"":" disabled",true),'<button type="button" data-go="billing">Billing</button> / Bill of costs',b.taxed?chip("Taxed "+KES(b.taxed),"ok"):chip("Draft","warn"))+
+ Cd("Heading",'<dl style="margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px"><dt class="muted">Court</dt><dd style="margin:0">High Court at Nairobi, Milimani</dd><dt class="muted">Cause</dt><dd style="margin:0">HCCC E123 of 2026</dd><dt class="muted">Parties</dt><dd style="margin:0">Kariuki Holdings Ltd v Nairobi Freight Co.</dd><dt class="muted">Scale</dt><dd style="margin:0">ARO schedule (illustrative amounts)</dd></dl>')+
+ Cd("Items",b.items.length?Tb(["No.","Date","Particulars","Schedule ref.","KES"],b.items.map(function(i){return [i[0],i[1],i[2],i[3],i[4].toLocaleString("en-KE")];}).concat([["","","<strong>Total</strong>","","<strong>"+tot.toLocaleString("en-KE")+"</strong>"]]),[4]):'<p class="muted">No items yet.</p>',B("Generate items from matter activity","boc-gen","",!b.items.length)));
+}
+function billingExtra(){return '<div style="display:flex;gap:8px;flex-wrap:wrap">'+'<button class="btn" type="button" data-go="reconciliation">Reconciliation</button><button class="btn" type="button" data-go="aro-calculator">Scale fee calculator</button><button class="btn" type="button" data-go="bill-of-costs">Bill of costs</button></div>';}
+
+/* ---- reports ---- */
+function vReports(){
+ var t=S.reportTab, body="";
+ if(t==="Profitability") body=Cd("Matter profitability · year to date",Tb(["Matter","Partner","Agreed fee","Time value","Billed","Collected","Margin"],[["County v Contractor","J. Mwangi","1,500,000","1,820,000","900,000","488,000",chip("-18%","bad")],["Baraka Sacco advisory","A. Odhiambo","240,000","198,000","240,000","240,000",chip("21%","ok")],["HCCC E123 of 2026","J. Mwangi","600,000","312,000",S.fn.status==="draft"?"195,000":(195000+Math.round(fnCalc().fees)).toLocaleString("en-KE"),(141000+Math.round(fnCalc().paid)).toLocaleString("en-KE"),chip("38%","ok")]],[2,3,4,5]))+Cd("Billed against time value",Bars([["County v Contractor",900,"var(--bad)"],["Baraka Sacco",240],["HCCC E123/2026",195]],1000,function(v){return v+"k";}));
+ else if(t==="Utilisation") body=Cd("Billable hours against target · October",Bars([["J. Mwangi",98],["Achieng Odhiambo",131],["Brian Kiprop",66,"var(--warn)"]],140,function(v){return v+" h";},120)+'<p class="muted" style="font-size:12px">White line: monthly target of 120 h.</p>');
+ else if(t==="Aged debtors") body=Cd("Aged debtors · as at 12 Nov 2026",Tb(["Client","0–30","31–60","61–90","91–120","120+","Total",""],[["Nairobi County Govt.","","","412,000","","","412,000",B("Remind","toast",' data-msg="Reminder and statement sent to Nairobi County Govt."')],["Kariuki Holdings Ltd",S.fn.status==="draft"?"":Math.round(fnCalc().bal).toLocaleString("en-KE"),"","","","12,000","—",B("Remind","toast",' data-msg="Reminder sent"')],["Otieno Paul","","15,000","","","","15,000",B("Remind","toast",' data-msg="Reminder sent"')]],[1,2,3,4,5,6]));
+ else body=Cd("Collections by month (KES thousands)",Cols(MONTHS,2600)+'<div style="display:flex;gap:16px">'+chip("Billed","gold")+chip("Collected","ok")+'</div>')+Cd("Unbilled work by matter",Tb(["Matter","Time","Disbursements","Total"],[["County v Contractor","120,000","0","120,000"],["HCCC E123 of 2026",S.fn.status==="draft"?"80,000":"0",S.fn.status==="draft"?"6,000":"0",S.fn.status==="draft"?"86,000":"0"],["Sale of LR 209/1234","18,000","2,000","20,000"]],[1,2,3]));
+ return shell("reports",Hd("Reports","",B("Export Excel","toast",' data-msg="Exports download in the real product"')+B("Export PDF","toast",' data-msg="Exports download in the real product"'))+Tabs(["Profitability","Utilisation","Aged debtors","WIP and collections"],t,"rtab")+body);
+}
+
+/* ---- staff ---- */
+function vStaff(){
+ return shell("staff",Hd("Staff",S.staff.length+" people",B("Invite staff","staff-invite","",true))+Cd("",Tb(["Name","Role","Billable rate (KES/h)","Two-step login","Status","Last login"],S.staff.map(function(s){return [s[0],s[1],s[2],chip(s[3],s[3]==="On"?"ok":"warn"),chip(s[4],s[4]==="Active"?"ok":"info"),s[5]];}),[2])));
+}
+
+/* ---- settings ---- */
+var SETS=["Firm profile","Users and roles","Integrations","API and webhooks","Security","Data protection","Notifications","Subscription","Matter templates","Data import"];
+function vSettings(){
+ var t=S.setTab, body="";
+ if(t==="Firm profile") body=Cd("Firm profile",'<div class="grid"><label class="field" for="fp1">Firm name<input id="fp1" class="input" value="Mwangi &amp; Co. Advocates"></label><label class="field" for="fp2">KRA PIN<input id="fp2" class="input" placeholder="P05XXXXXXXA"></label><label class="field" for="fp3">VAT registration<select id="fp3" class="input"><option>Registered</option><option>Not registered</option></select></label><label class="field" for="fp4">Physical address<input id="fp4" class="input" value="Upper Hill, Nairobi"></label></div><div class="paper" style="padding:20px"><div class="lh"><div class="firm">Mwangi &amp; Co. Advocates</div><div>Letterhead preview</div></div></div><div>'+B("Save changes","toast",' data-msg="Firm profile saved"',true)+'</div>');
+ else if(t==="Users and roles"){var roles=["Admin","Sr Partner","Partner","Associate","Jr Assoc.","Paralegal","Accounts","Compliance"];body=Cd("Roles and permissions",'<p class="muted">Click a cell to change it. Admin keeps every permission.</p>'+Tb(["Action"].concat(roles),Object.keys(S.perm).map(function(k){return [k].concat(S.perm[k].split("").map(function(b,i){return i===0?chip("Yes","ok"):'<button type="button" class="chip '+(b==="1"?"ok":"")+'" style="border:0;cursor:pointer" data-act="perm" data-k="'+k+'" data-i="'+i+'">'+(b==="1"?"Yes":"No")+'</button>';}));})));}
+ else if(t==="Integrations"){var g=S.integ;body=Cd("KRA eTIMS",'<div class="grid"><label class="field" for="et1">KRA PIN<input id="et1" class="input" value="P05XXXXXXXA"></label><label class="field" for="et2">Integration type<select id="et2" class="input"><option>System-to-system (OSCU)</option></select></label></div><div style="display:flex;gap:8px;align-items:center">'+B("Test connection","int-etims")+chip(g.etims,g.etims==="Connected"?"ok":"warn")+'</div>')+
+  Cd("M-Pesa (Safaricom Daraja)",'<div class="grid"><label class="field" for="mp1">Shortcode type<select id="mp1" class="input"><option>Paybill</option><option>Till</option></select></label><label class="field" for="mp2">Shortcode<input id="mp2" class="input" placeholder="[Paybill number]"></label><label class="field" for="mp3">Consumer key<input id="mp3" class="input" type="password" value="xxxxxxxxxx"></label></div><label class="field" for="mp4">Confirmation callback URL<input id="mp4" class="input" readonly value="https://app.lexpro.example/api/v1/mpesa/c2b/mwangi"></label><div style="display:flex;gap:8px;align-items:center">'+B("Send KES 1 test","int-mpesa")+chip(g.mpesa,g.mpesa==="Test passed"?"ok":"warn")+'</div>')+
+  Cd("Google Calendar",'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>'+(g.google?"Connected as calendar@mwangi.example":"Not connected")+'</span>'+B(g.google?"Disconnect":"Connect","int-google")+'</div>')+
+  Cd("AI assistant",'<label style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-act="ai-toggle"'+(S.ai.on?" checked":"")+'> Allow the AI assistant to read this firm\'s documents</label><p class="muted" style="font-size:12px">Off by default. Customer documents are not used to train models. Every AI output is labelled and needs a person to confirm before it changes anything.</p>');}
+ else if(t==="API and webhooks") body=Cd("API keys",(S.newKey?'<div class="banner ok"><span class="bar" style="background:var(--ok)"></span><span>New key (shown once): <code>'+S.newKey+'</code></span></div>':'')+Tb(["Name","Scopes","Created","Last used",""],S.keys.map(function(k,i){return k.concat([B("Revoke","key-rm",' data-i="'+i+'"')]);})),B("Create key","key-new"))+Cd("Webhooks",Tb(["Endpoint","Events","Status"],S.hooks.map(function(h){return [h[0],h[1],chip(h[2],"ok")];})),B("Add endpoint","hook-new"))+'<p class="muted">Enterprise plan. Payloads are signed and retried on failure.</p>';
+ else if(t==="Security"){var f=S.twofa;body=Cd("Two-step login",f.step===0?'<p>Two-step login is <strong>off</strong> for your account. Partners and admins must turn it on.</p><div>'+B("Set up two-step login","2fa-start","",true)+'</div>':f.step===1?'<div style="display:flex;gap:20px;flex-wrap:wrap;align-items:center">'+qr()+'<div style="flex:1 1 240px;display:flex;flex-direction:column;gap:10px"><strong>1. Scan with an authenticator app</strong><span class="muted" style="font-size:13px">Or enter key: JBSW Y3DP EHPK 3PXP</span><label class="field" for="tf-c">2. Enter the 6-digit code<input id="tf-c" class="input" inputmode="numeric" maxlength="6" placeholder="123456"></label>'+B("Check code","2fa-check","",true)+'</div></div>':f.step===2?'<strong>3. Save your recovery codes</strong><p class="muted">Each works once. They are shown only now.</p><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(110px,1fr))">'+["8F3K-29QD","M2PX-7TRA","Q9WL-4CZB","H6NE-1VUY","T3JD-8KSF","R7BM-5XHQ","W2FC-9GPL","K4YA-3NDE","P8UV-6RJT","C5ZS-2MWK"].map(function(c){return '<code style="background:var(--surface);padding:6px 10px;border-radius:6px">'+c+'</code>';}).join("")+'</div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="tf-saved"> I have saved my recovery codes</label><div>'+B("Finish","2fa-done","",true)+'</div>':'<div class="banner ok"><span class="bar" style="background:var(--ok)"></span><span>Two-step login is on. You will be asked for a code at every sign-in.</span></div>')+
+  Cd("Audit log",'<p class="muted">Read-only. Actions you take in this prototype are added here.</p>'+Tb(["Time","User","Action","Record","Details"],S.audit.slice(0,10)),B("Export CSV","toast",' data-msg="CSV export downloads in the real product"'));}
+ else if(t==="Data protection") body=Cd("Data-subject requests",Tb(["Requested","Person","Type","Due","Status",""],S.dsr.map(function(d,i){return [d[0],d[1],d[2],d[3],chip(d[4],d[4]==="Ready"?"ok":"warn"),d[4]==="Ready"?B("Download ZIP","toast",' data-msg="ZIP export downloads in the real product"'):B("Mark ready","dsr-ready",' data-i="'+i+'"')];})),B("New request","dsr-new"))+Cd("Retention rules",Tb(["Record type","Keep for","After","Then"],[["Closed matter files","[years]","Matter closure","Anonymise after approval"],["KYC records","[years]","End of relationship","Delete after approval"],["Fee notes and ledgers","[years]","Issue date","Archive"]])+'<p class="muted" style="font-size:12px">Periods to be set by the compliance officer.</p>')+Cd("Data processing agreement",'<p>Accepted by J. Mwangi (Senior Partner) at signup.</p>');
+ else if(t==="Notifications"){var ch=["In-app","Email","SMS","WhatsApp"];body=Cd("How you are notified",Tb(["Event"].concat(ch),Object.keys(S.notif).map(function(k){return [k].concat(S.notif[k].map(function(v,i){return '<input type="checkbox" aria-label="'+k+' by '+ch[i]+'" data-act="notif" data-k="'+k+'" data-i="'+i+'"'+(v?" checked":"")+'>';}));})))+Cd("Quiet hours",'<div class="grid"><label class="field" for="qh1">From<input id="qh1" class="input" value="20:00"></label><label class="field" for="qh2">To<input id="qh2" class="input" value="07:00"></label></div><p class="muted" style="font-size:12px">Hearing reminders on the morning of a hearing are always sent.</p>');}
+ else if(t==="Subscription"){var sb=S.sub;body=Cd("Your plan",'<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><strong style="font-size:18px">'+sb.plan+'</strong>'+chip(sb.state,sb.state.indexOf("Trial")===0?"warn":"ok")+'</div>'+meter("Users",7,15)+meter("Storage (GB)",12,50)+'<div style="display:flex;gap:8px;flex-wrap:wrap">'+(sb.state.indexOf("Trial")===0?B("Choose plan and pay","sub-pay","",true):"")+'<button class="btn" type="button" data-go="pricing">Compare plans</button></div>')+Cd("LexPro invoices",Tb(["Date","Invoice","Amount","KRA eTIMS"],sb.state.indexOf("Trial")===0?[["—","None during trial","",""]]:[["12 Nov 2026","LX-00981","KES [price]",chip("Accepted","ok")]]));}
+ else if(t==="Matter templates"){var nm=S.tpls[S.tplSel];body='<div class="row"><div class="card" style="flex:0 1 240px">'+S.tpls.map(function(n,i){return '<button type="button" class="pick" aria-pressed="'+(i===S.tplSel)+'" data-act="tpl-sel" data-i="'+i+'">'+n+'</button>';}).join("")+'</div>'+Cd(nm,Tb(["Task","Assign to","Due (days after opening)"],S.tplTasks[nm].map(function(r){return [r[0],r[1],String(r[2])];}),[2])+'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="field" for="tt-n" style="flex:1 1 220px">New task<input id="tt-n" class="input" placeholder="e.g. Land rent clearance"></label><label class="field" for="tt-d" style="width:120px">Due (days)<input id="tt-d" class="input" value="10"></label>'+B("Add task","tpl-add")+'</div>',"","flex:3 1 420px")+'</div>';}
+ else if(t==="Data import"){var st=S.imp.step;body=Cd("Import clients and matters",'<div style="display:flex;gap:8px;flex-wrap:wrap">'+["Upload","Map columns","Preview","Import"].map(function(n,i){return chip((i+1)+" "+n,i<st?"ok":i===st?"gold":"");}).join("")+'</div>'+
+  (st===0?'<div style="border:2px dashed var(--border);border-radius:12px;padding:32px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center"><span>Drop a CSV or Excel file, or</span>'+B("Use sample file clients.xlsx","imp-next","",true)+'</div>':
+   st===1?Tb(["Your column","LexPro field"],[["Name","Client name"],["Phone","Phone"],["PIN","KRA PIN"],["Type","Client type"]])+'<div>'+B("Next: preview","imp-next","",true)+'</div>':
+   st===2?'<div class="grid">'+Kpi("Rows read","248")+Kpi("Ready","242")+Kpi("Errors","6","","warn")+'</div>'+Tb(["Row","Client","Problem"],[["14","J. Otieno","Phone not in +254 format"],["37","Baraka Sacco","Duplicate of an existing client"],["88","(blank)","Client name is required"]])+'<div>'+B("Import 242 rows","imp-next","",true)+'</div>':
+   '<div class="banner ok"><span class="bar" style="background:var(--ok)"></span><span>242 clients imported. 6 rows skipped; the error report is in your downloads.</span></div><div>'+B("Import another file","imp-reset")+'</div>'));}
+ var nav='<nav aria-label="Settings" class="card" style="flex:0 1 220px;padding:10px;gap:2px">'+SETS.map(function(n){return '<button type="button" class="pick" style="padding:9px 12px;border:'+(n===t?"1px solid var(--gold)":"1px solid transparent")+';background:'+(n===t?"rgba(212,168,67,.1)":"transparent")+'" data-act="stab" data-t="'+n+'">'+n+'</button>';}).join("")+'</nav>';
+ return shell("firm-settings",Hd("Settings")+'<div class="row">'+nav+'<div style="flex:3 1 520px;min-width:0;display:flex;flex-direction:column;gap:20px">'+body+'</div></div>');
+}
+function meter(l,u,t){return '<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between"><span>'+l+'</span><span class="muted">'+u+' of '+t+'</span></div><div class="progress"><span style="width:'+Math.round(u/t*100)+'%"></span></div></div>';}
+
+/* ---- public pages ---- */
+function pubShell(inner){return '<div style="min-height:100%;display:flex;flex-direction:column"><header class="top" style="justify-content:space-between"><span class="brand"><span class="mark">L</span>LexPro</span><span style="display:flex;gap:8px"><button class="btn ghost" type="button" data-go="pricing">Pricing</button><button class="btn" type="button" data-go="sign-in">Sign in</button><button class="btn primary" type="button" data-go="signup">Start free trial</button></span></header><main class="content" style="margin:0 auto">'+inner+'</main></div>';}
+function plan(n,f,hl){return '<div class="card" style="'+(hl?"border:2px solid var(--gold)":"")+'"><h2>'+n+'</h2><div><span class="kpi"><span class="v">'+(n==="Enterprise"?"Quoted":"KES [price]")+'</span></span><span class="muted"> / '+(S.pricing==="Monthly"?"month":"year, 20% off")+'</span></div><ul style="margin:0;padding-left:18px;line-height:1.9">'+f.map(function(x){return "<li>"+x+"</li>";}).join("")+'</ul><button class="btn'+(hl?" primary":"")+'" type="button" data-go="signup">Start free trial</button></div>';}
+function vPricing(){return pubShell('<div style="text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center"><h1 style="font-size:40px">Plans for Kenyan law firms</h1><p class="muted">Prices in KES. 14-day free trial. Pay by M-Pesa or card, with an eTIMS receipt every time.</p><div role="group" aria-label="Billing period" style="display:flex;gap:4px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:4px">'+["Monthly","Annual"].map(function(p){return '<button type="button" class="btn'+(S.pricing===p?" primary":" ghost")+'" data-act="price-p" data-t="'+p+'">'+p+'</button>';}).join("")+'</div></div><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">'+plan("Solo",["1 user","eTIMS fee notes","Matters, time, calendar"])+plan("Starter",["Up to 3 users","M-Pesa collections","KYC workflow"])+plan("Professional",["Up to 15 users","Client portal","Ledgers and reports"],true)+plan("Enterprise",["15+ users","Your own document storage","SSO, API and SLA"])+'</div><p class="muted" style="text-align:center">Prices are placeholders until pilot pricing tests finish.</p>');}
+function vSignup(){var st=S.signup,steps=["Firm","Admin account","Document storage","Plan"],body;
+ if(st===0) body='<div class="grid"><label class="field" for="su1">Firm name<input id="su1" class="input" placeholder="e.g. Mwangi &amp; Co. Advocates"></label><label class="field" for="su2">Town<select id="su2" class="input"><option>Nairobi</option><option>Mombasa</option><option>Kisumu</option><option>Nakuru</option></select></label><label class="field" for="su3">Number of staff<select id="su3" class="input"><option>2–5</option><option>6–15</option><option>16+</option></select></label></div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="su-t"> I accept the Terms and the Data Processing Agreement</label>';
+ else if(st===1) body='<div class="grid"><label class="field" for="sa1">Your name<input id="sa1" class="input"></label><label class="field" for="sa2">Work email<input id="sa2" class="input" type="email"></label><label class="field" for="sa3">Password<input id="sa3" class="input" type="password"></label></div>';
+ else if(st===2) body='<fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px"><legend class="field" style="margin-bottom:6px">Where should documents be stored?</legend><label class="pick"><input type="radio" name="st" checked> <span><strong>LexPro-managed storage</strong><br><span class="muted" style="font-size:13px">Simplest. Encrypted, backed up daily.</span></span></label><label class="pick"><input type="radio" name="st"> <span><strong>Your own bucket</strong><br><span class="muted" style="font-size:13px">Cloudflare R2, AWS S3 or Azure Blob (Enterprise)</span></span></label></fieldset>';
+ else if(st===3) body='<p>You start on a <strong>14-day free trial of Professional</strong>. No payment details needed today.</p>';
+ else body='<div class="banner ok"><span class="bar" style="background:var(--ok)"></span><span>Firm created. We sent a verification link to your email. Sign in to continue.</span></div><div>'+'<button class="btn primary" type="button" data-go="sign-in">Go to sign in</button></div>';
+ return pubShell('<div class="card" style="max-width:680px;width:100%;margin:0 auto"><div style="display:flex;gap:8px;flex-wrap:wrap">'+steps.map(function(n,i){return chip((i+1)+" "+n,i<st?"ok":i===st?"gold":"");}).join("")+'</div><h1>'+(st<4?["Tell us about your firm","Create the admin account","Choose document storage","Your plan"][st]:"You're set up")+'</h1>'+body+(st<4?'<div style="display:flex;justify-content:space-between">'+(st?B("Back","su-back"):'<span></span>')+B(st===3?"Create firm":"Continue","su-next","",true)+'</div>':'')+'</div>');}
+function vPortalLogin(){var st=S.portalLogin;
+ return pubShell('<div class="phone" role="region" aria-label="Client portal sign-in on a phone"><div class="ph-body" style="gap:18px;padding:28px 22px"><span class="brand" style="font-size:18px"><span class="mark" style="width:28px;height:28px;font-size:14px">M</span>Mwangi &amp; Co.</span><h2>Sign in to your client portal</h2>'+
+ (st===0?'<p class="muted">We\'ll send a one-time code to the phone or email your advocate has on file.</p><label class="field" for="pl-p">Phone or email<input id="pl-p" class="input" value="+254 711 234 220"></label>'+B("Send code","pl-send","",true):
+ '<p>Enter the 6-digit code sent to +254 711 *** 220. Demo: any 6 digits.</p><label class="field" for="pl-c">Code<input id="pl-c" class="input" inputmode="numeric" maxlength="6"></label>'+(S.plErr?'<span class="err">'+S.plErr+'</span>':'')+B("Sign in","pl-in","",true)+'<span class="muted" style="font-size:13px">Code expires in 10 minutes · <a href="#portal-sign-in" data-act="pl-back">Resend</a></span>')+'</div></div>');}
+
+/* ---- dialogs ---- */
+function extDialog(d){
+ var x="",f=function(id,l,v,ph,type){return '<label class="field" for="'+id+'">'+l+'<input id="'+id+'" class="input"'+(type?' type="'+type+'"':'')+' value="'+esc(v||"")+'" placeholder="'+esc(ph||"")+'"></label>';},foot=function(ok){return '<div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="button" data-act="'+ok[0]+'">'+ok[1]+'</button></div>';},err=d.err?'<span class="err" role="alert">'+d.err+'</span>':'';
+ switch(d.type){
+  case "task-new": x='<h2 id="dlg-t">New task</h2>'+f("tk-t","Task","","e.g. Prepare list of documents")+'<div class="grid"><label class="field" for="tk-m">Matter<select id="tk-m" class="input"><option>HCCC E123/2026</option><option>LR 209/1234</option><option>Succ. E301/2025</option></select></label>'+f("tk-d","Due","20 Nov")+'</div>'+err+foot(["task-save","Add task"]); break;
+  case "time-add": x='<h2 id="dlg-t">Add time entry</h2><div class="grid"><label class="field" for="ta-m">Matter<select id="ta-m" class="input"><option>HCCC E123/2026</option><option>LR 209/1234</option><option>—</option></select></label>'+f("ta-h","Hours","1.0")+'</div>'+f("ta-d","Description","","What did you do?")+'<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ta-b" checked> Billable</label>'+err+foot(["time-save","Save entry"]); break;
+  case "disb-new": x='<h2 id="dlg-t">Record disbursement</h2><p class="muted">HCCC E123 of 2026'+(d.from==="client"?" · paid from client funds ("+KES(lsum())+" available)":"")+'</p><div class="grid"><label class="field" for="db-t">Type<select id="db-t" class="input"><option>Court filing fees</option><option>Process server</option><option>Search fees</option><option>Stamp duty</option></select></label>'+f("db-a","Amount, KES","1500")+'</div><div style="border:2px dashed var(--border);border-radius:10px;padding:16px;text-align:center" class="muted">Drop receipt here (optional in demo)</div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="db-b" checked> Billable to client</label>'+err+foot(["disb-save","Save disbursement"]); break;
+  case "transfer": var c=fnCalc(),av=Math.min(c.bal,lsum()); x='<h2 id="dlg-t">Transfer client funds to office</h2>'+(S.fn.status==="draft"?'<div class="banner warn"><span class="bar" style="background:var(--warn)"></span><span>There is no issued fee note to settle. Issue FN-0042 first.</span></div><div style="display:flex;justify-content:flex-end"><button class="btn" type="button" data-act="close">Close</button></div>':'<p>Settle FN-0042 (balance '+KES(c.bal)+') from client funds ('+KES(lsum())+' held).</p>'+f("tr-a","Amount, KES",String(Math.round(av)))+'<p class="muted" style="font-size:13px">A partner must approve. The request appears on the partner dashboard.</p>'+err+foot(["transfer-send","Send for approval"])); break;
+  case "credit": var c2=fnCalc(); x='<h2 id="dlg-t">Credit note against FN-0042</h2><label class="field" for="cn-r">Reason<select id="cn-r" class="input"><option>Fee adjustment agreed with client</option><option>Billing error</option></select></label>'+f("cn-a","Credit on professional fees, KES","10000")+'<p class="muted" style="font-size:13px">VAT is credited automatically. The credit note is sent to KRA eTIMS and linked to FN-0042. Current balance '+KES(c2.bal)+'.</p>'+err+foot(["credit-save","Issue credit note"]); break;
+  case "acc-add": x='<h2 id="dlg-t">Add to matter team</h2><div class="grid"><label class="field" for="aa-n">Person<select id="aa-n" class="input"><option>Mary Njeri</option><option>Brian Kiprop</option></select></label><label class="field" for="aa-l">Access<select id="aa-l" class="input"><option>Full</option><option>Read only</option><option>Billing only</option></select></label></div>'+foot(["acc-save","Add"]); break;
+  case "wall-add": x='<h2 id="dlg-t">Wall off a person</h2><label class="field" for="wa-n">Person<select id="wa-n" class="input"><option>Mary Njeri</option><option>Faith Wambui</option></select></label>'+f("wa-r","Reason","","e.g. Related to the opposing party")+err+foot(["wall-save","Add to wall"]); break;
+  case "invite": x='<h2 id="dlg-t">Invite to client portal</h2><div class="grid"><label class="field" for="iv-c">Contact<select id="iv-c" class="input"><option>Jane Muthoni</option><option>Peter Kariuki</option></select></label><label class="field" for="iv-b">Send by<select id="iv-b" class="input"><option>SMS and email</option><option>Email</option><option>SMS</option></select></label></div><fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:6px"><legend class="field" style="margin-bottom:4px">They can</legend><label><input type="checkbox" checked> See shared documents</label><label><input type="checkbox" checked> Pay fee notes</label><label><input type="checkbox" checked> Upload KYC documents</label></fieldset><p class="muted" style="font-size:13px">The link expires in 7 days.</p>'+foot(["invite-send","Send invite"]); break;
+  case "str": x='<h2 id="dlg-t">Suspicious transaction register</h2><div class="banner warn"><span class="bar" style="background:var(--warn)"></span><span>Restricted to Compliance and the Managing partner. Never shown to the client or in the portal. Viewing is audit-logged.</span></div>'+Tb(["Date","Client","Description","Decision","FRC ref."],S.str)+'<label class="field" for="st-d">New entry<input id="st-d" class="input" placeholder="Describe the activity"></label><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" type="button" data-act="close">Close</button><button class="btn primary" type="button" data-act="str-add">Add entry</button></div>'; break;
+  case "staff-invite": x='<h2 id="dlg-t">Invite staff</h2>'+f("si-n","Name","","Full name")+f("si-e","Work email","","name@firm.co.ke","email")+'<label class="field" for="si-r">Role<select id="si-r" class="input"><option>Associate</option><option>Junior Associate</option><option>Paralegal</option><option>Accounts</option><option>Compliance</option><option>Partner</option></select></label>'+err+foot(["staff-save","Send invite"]); break;
+  case "doc-up": x='<h2 id="dlg-t">Upload document</h2><div style="border:2px dashed var(--border);border-radius:10px;padding:20px;text-align:center" class="muted">Drop a file here (demo uses the name below)</div>'+f("du-n","File name","Witness statement.pdf")+'<label class="field" for="du-m">Matter<select id="du-m" class="input"><option>HCCC E123/2026</option><option>LR 209/1234</option></select></label>'+foot(["doc-save","Upload"]); break;
+  case "boc-tax": x='<h2 id="dlg-t">Record taxation ruling</h2>'+f("bt-a","Amount allowed on taxation, KES","")+f("bt-d","Date of ruling","")+'<label class="field" for="bt-o">Taxing officer<input id="bt-o" class="input" value="Deputy Registrar, Milimani"></label>'+err+foot(["boc-tax-save","Save ruling"]); break;
+  case "dsr-new": x='<h2 id="dlg-t">New data-subject request</h2>'+f("ds-p","Person","","Full name")+'<label class="field" for="ds-t">Type<select id="ds-t" class="input"><option>Access (copy of data)</option><option>Correction</option><option>Deletion</option></select></label><p class="muted" style="font-size:13px">Due date is set 30 days from today.</p>'+err+foot(["dsr-save","Log request"]); break;
+  case "hook-new": x='<h2 id="dlg-t">Add webhook endpoint</h2>'+f("hk-u","Endpoint URL","","https://")+'<label class="field" for="hk-e">Events<select id="hk-e" class="input"><option>invoice.paid</option><option>matter.created</option><option>hearing.scheduled</option></select></label>'+err+foot(["hook-save","Add endpoint"]); break;
+  case "sub-pay": x='<h2 id="dlg-t">Choose plan and pay</h2><label class="field" for="sp-p">Plan<select id="sp-p" class="input"><option>Professional</option><option>Starter</option><option>Solo</option></select></label><label class="field" for="sp-b">Billing<select id="sp-b" class="input"><option>Monthly</option><option>Annual, 20% off</option></select></label>'+f("sp-m","M-Pesa number","+254 711 234 220")+'<p class="muted" style="font-size:13px">Simulated. You get an M-Pesa prompt and an eTIMS receipt from LexPro.</p>'+foot(["sub-save","Pay"]); break;
+  case "user-menu": x='<h2 id="dlg-t">Achieng Odhiambo</h2><p class="muted">Associate · Mwangi &amp; Co. Advocates</p><div style="display:flex;flex-direction:column;gap:6px">'+'<button class="btn" type="button" data-act="um-2fa">Two-step login</button><button class="btn" type="button" data-act="um-tour">Take the tour again</button><button class="btn" type="button" data-act="um-new">What\'s new</button><button class="btn" type="button" data-act="um-out">Sign out</button></div><div style="display:flex;justify-content:flex-end"><button class="btn ghost" type="button" data-act="close">Close</button></div>'; break;
+  case "whats-new": x='<h2 id="dlg-t">What\'s new in 1.3</h2><ul style="margin:0;padding-left:18px;line-height:1.9"><li><strong>Reports:</strong> matter profitability and aged debtors</li><li><strong>Reminders</strong> by SMS and WhatsApp</li><li><strong>AI assistant</strong> (if your firm switches it on): summaries and date extraction</li><li><strong>Bill of costs</strong> generated from matter activity</li></ul><div style="display:flex;justify-content:flex-end"><button class="btn primary" type="button" data-act="close">Got it</button></div>'; break;
+  default: return "";
+ }
+ return '<div class="scrim" data-act="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-t">'+x+'</div></div>';
+}
+function dErr(m){S.dialog.err=m;S.dialog.focused=false;renderLayer();}
+function num(id){return parseFloat(val(id).replace(/[, ]/g,""));}
+
+/* ---- actions ---- */
+function extAct(act,a,e,i){
+ var id=+a.getAttribute("data-id"), t=a.getAttribute("data-t");
+ switch(act){
+  case "approve": S.approvals.forEach(function(p){if(p.id===id&&!p.done){p.done=true; if(p.apply)p.apply();}}); audit("J. Mwangi","Approved",S.approvals.filter(function(p){return p.id===id;})[0].t,""); render(); toast("Approved"); break;
+  case "goto-unmatched": S.billingTab="Unmatched"; go("billing"); break;
+  case "set-go": S.setTab=t; S.dialog=null; go("firm-settings"); break;
+  case "task-new": S.dialog={type:"task-new"}; renderLayer(); break;
+  case "task-save": var tt=val("tk-t"); if(!tt)return dErr("Give the task a name."); S.tasks.push({id:Date.now(),t:tt,m:document.getElementById("tk-m").value,due:"Due "+(val("tk-d")||"—"),c:"",col:"todo"}); S.dialog=null; render(); toast("Task added"); break;
+  case "task-mv": S.tasks.forEach(function(x){if(x.id===id){x.col=a.getAttribute("data-to"); if(x.col==="done"){x.due="Done today";x.c="ok";}}}); render(); break;
+  case "task-tick": S.tasks.forEach(function(x){if(x.id===id){x.col=a.checked?"done":"todo"; if(a.checked){x.due="Done today";x.c="ok";}}}); render(); break;
+  case "goto-new-matter": go("new-matter"); break;
+  case "nm-add": var n=val("nm-n"); if(n){S.newMatter.names.push(n); S.newMatter.ran=false;} render(); break;
+  case "nm-rm": S.newMatter.names.splice(i,1); S.newMatter.ran=false; render(); break;
+  case "nm-run": S.newMatter.client=val("nm-c"); S.newMatter.title=val("nm-t"); S.newMatter.tpl=document.getElementById("nm-tp").value; S.newMatter.ran=true; render(); break;
+  case "nm-dec": S.newMatter.decision=a.value; S.newMatter.reason=val("nm-r"); render(); break;
+  case "nm-open": var nm=S.newMatter; nm.reason=val("nm-r"); if(!nm.decision){toast("Choose a decision first");break;} if(nm.reason.length<8){toast("Add a reason; it is saved on the matter");break;}
+   audit("A. Odhiambo","Conflict decision",nm.title,nm.decision+": "+nm.reason);
+   if(nm.decision==="decline"){S.newMatter=fresh().newMatter; go("matters"); toast("Decision recorded. Matter not opened."); break;}
+   MATTERS.push([esc(nm.title),esc(nm.client),"New","—","A. Odhiambo","Active","0"]);
+   (S.tplTasks[nm.tpl]||[]).forEach(function(r,k){S.tasks.push({id:Date.now()+k,t:r[0],m:nm.title,due:"Due in "+r[2]+" days",c:"",col:"todo"});});
+   S.newMatter=fresh().newMatter; go("matters"); toast("Matter opened with "+((S.tplTasks[nm.tpl]||[]).length)+" template tasks"); break;
+  case "ctab": S.clientTab=t; render(); break;
+  case "kyc-open": go("kyc"); break;
+  case "invite": S.dialog={type:"invite"}; renderLayer(); break;
+  case "invite-send": S.invites.unshift([document.getElementById("iv-c").value,document.getElementById("iv-b").value,"12 Nov","Invited"]); S.dialog=null; render(); toast("Portal invite sent"); break;
+  case "str": S.dialog={type:"str"}; audit("M. Njeri","Viewed","STR register",""); renderLayer(); break;
+  case "str-add": var sd=val("st-d"); if(sd){S.str.unshift(["12 Nov","Kariuki Holdings Ltd",esc(sd),"Under review","—"]); audit("M. Njeri","Added","STR entry","");} S.dialog={type:"str"}; renderLayer(); break;
+  case "timer-start": S.timer={running:true,start:Date.now(),matter:document.getElementById("tm-m").value,desc:val("tm-d")}; render(); break;
+  case "timer-stop": var hrs=Math.max(0.1,Math.round((Date.now()-S.timer.start)/360000)/10); S.timeOther.unshift({d:"12 Nov",m:document.getElementById("tm-m").value,desc:val("tm-d")||"Timed work",h:hrs,r:10000,bill:true}); S.timer.running=false; render(); toast(hrs.toFixed(1)+" h saved"); break;
+  case "time-add": S.dialog={type:"time-add"}; renderLayer(); break;
+  case "time-save": var hh=num("ta-h"); if(!(hh>0)||hh>24)return dErr("Hours must be between 0.1 and 24."); var b=document.getElementById("ta-b").checked; S.timeOther.unshift({d:"12 Nov",m:document.getElementById("ta-m").value,desc:val("ta-d")||"Work",h:hh,r:b?10000:0,bill:b}); S.dialog=null; render(); toast("Entry saved"); break;
+  case "doc-filter": S.docFilter=t; render(); break;
+  case "doc-open": e.preventDefault(); S.docId=id; S.ai.summary=false; S.ai.dates=false; S.ai.answer=""; go("document"); break;
+  case "doc-up": S.dialog={type:"doc-up"}; renderLayer(); break;
+  case "doc-save": S.docs.unshift({id:Date.now(),name:val("du-n")||"Document.pdf",m:document.getElementById("du-m").value,type:"Correspondence",vers:[["v1","12 Nov","A. Odhiambo"]],shared:false}); S.dialog=null; render(); toast("Uploaded"); break;
+  case "doc-ver": var d=curDoc(); d.vers.unshift(["v"+(d.vers.length+1),"12 Nov","A. Odhiambo"]); render(); toast("New version "+d.vers[0][0]+" uploaded"); break;
+  case "doc-restore": var d2=curDoc(), old=d2.vers[i]; d2.vers.unshift(["v"+(d2.vers.length+1),"12 Nov","A. Odhiambo (restored "+old[0]+")"]); render(); toast("Restored "+old[0]+" as a new version"); break;
+  case "doc-share": curDoc().shared=a.checked; audit("A. Odhiambo",a.checked?"Shared":"Unshared",curDoc().name,"Client portal"); render(); toast(a.checked?"Visible in the client portal":"Hidden from the client portal"); break;
+  case "ai-sum": S.ai.summary=true; S.ai.credits+=3; render(); break;
+  case "ai-dates": S.ai.dates=true; S.ai.credits+=2; render(); break;
+  case "ai-cal": var dy=+a.getAttribute("data-day"); (S.events[dy]=S.events[dy]||[]).push(["Mention (from AI)","bad"]); toast("Added to calendar after your confirmation"); break;
+  case "ai-task": S.tasks.push({id:Date.now(),t:"Confirm witness statements exchanged",m:"HCCC E123/2026",due:"Due 11 Nov",c:"bad",col:"todo"}); toast("Task added"); break;
+  case "ai-toggle": S.ai.on=a.checked; audit("J. Mwangi",a.checked?"Enabled":"Disabled","AI assistant","Firm setting"); render(); toast(a.checked?"AI assistant switched on for the firm":"AI assistant switched off"); break;
+  case "goto-templates": go("templates"); break;
+  case "tpl-doc": S.docTpl={sel:t,out:false}; render(); break;
+  case "tpl-gen": S.docTpl.out=true; render(); break;
+  case "tpl-save": S.docs.unshift({id:Date.now(),name:S.docTpl.sel+" · Kariuki.docx",m:"HCCC E123/2026",type:"Correspondence",vers:[["v1","12 Nov","A. Odhiambo"]],shared:false}); toast("Saved to the matter's documents"); break;
+  case "disb-new": S.dialog={type:"disb-new",from:a.getAttribute("data-from")}; renderLayer(); break;
+  case "disb-save": var da=num("db-a"), dt=document.getElementById("db-t").value; if(!(da>0))return dErr("Enter an amount.");
+   if(S.dialog.from==="client"){ if(da>lsum())return dErr("That is more than the client funds held ("+KES(lsum())+")."); S.ledger.push(["12 Nov",dt,"Receipt "+(1200+S.ledger.length),0,da]); }
+   if(document.getElementById("db-b").checked && S.fn.status==="draft") S.fn.disb.push({d:"12 Nov",t:dt,a:da,on:true});
+   S.dialog=null; render(); toast("Disbursement recorded"); break;
+  case "transfer": S.dialog={type:"transfer"}; renderLayer(); break;
+  case "transfer-send": var ta=num("tr-a"), cc=fnCalc(); if(!(ta>0)||ta>cc.bal||ta>lsum())return dErr("Enter up to "+KES(Math.min(cc.bal,lsum()))+".");
+   var pid=Date.now(); S.approvals.push({id:pid,t:"Client-to-office transfer · "+KES(ta)+" for FN-0042",done:false,apply:function(){S.ledger.push(["12 Nov","Transfer to office: FN-0042","TR-00"+(19+S.ledger.length),0,ta]); S.fn.payments.push({amt:ta,method:"Client account",ref:"Transfer"});}});
+   S.dialog=null; render(); toast("Sent to J. Mwangi. Switch the dashboard to Partner to approve."); break;
+  case "credit": S.dialog={type:"credit"}; renderLayer(); break;
+  case "credit-save": var ca=num("cn-a"); if(!(ca>0)||ca>fnCalc().fees)return dErr("Enter an amount up to the professional fees."); S.fn.credit=(S.fn.credit||0)+ca; S.credits.push(ca); audit("F. Wambui","Issued","Credit note CN-000"+S.credits.length,"KES "+ca+" + VAT, eTIMS accepted"); S.dialog=null; render(); toast("Credit note accepted by KRA eTIMS (simulated)"); break;
+  case "acc-toggle": S.access.restricted=a.checked; render(); break;
+  case "acc-add": S.dialog={type:"acc-add"}; renderLayer(); break;
+  case "acc-save": S.access.team.push([document.getElementById("aa-n").value,"Team member",document.getElementById("aa-l").value]); S.dialog=null; render(); break;
+  case "acc-rm": S.access.team.splice(i,1); render(); break;
+  case "wall-add": S.dialog={type:"wall-add"}; renderLayer(); break;
+  case "wall-save": var wr=val("wa-r"); if(!wr)return dErr("Give a reason."); S.access.walls.push([document.getElementById("wa-n").value,esc(wr),"12 Nov · M. Njeri"]); audit("M. Njeri","Ethical wall","HCCC E123/2026",wr); S.dialog=null; render(); break;
+  case "note-add": var nt=val("note-new"); if(nt){S.notes.unshift(["Achieng O.","12 Nov",nt]); render();} break;
+  case "recon-check": S.recon.bank=val("rc-b"); S.recon.mpesa=val("rc-m"); S.recon.checked=true; render(); break;
+  case "recon-lock": S.recon.locked=true; audit("J. Mwangi","Signed off","Client account reconciliation","November 2026"); render(); toast("November reconciliation signed off and locked"); break;
+  case "aro-calc": S.aro.value=val("aro-v"); render(); break;
+  case "boc-gen": S.boc.items=[["1","—","Instruction fees","Sch. [x] item 1",ARO_MIN],["2","02 Oct","Drawing plaint, 12 folios","Sch. [x] item 2",4800],["3","28 Oct","Attending court for directions","Sch. [x] item 7",7000]].concat(S.fn.disb.map(function(d,k){return [String(4+k),d.d,"Disbursement: "+d.t,"—",d.a];})); render(); break;
+  case "boc-tax": S.dialog={type:"boc-tax"}; renderLayer(); break;
+  case "boc-tax-save": var bt=num("bt-a"); if(!(bt>0))return dErr("Enter the amount allowed."); S.boc.taxed=bt; S.dialog=null; render(); toast("Taxation ruling recorded on the matter"); break;
+  case "rtab": S.reportTab=t; render(); break;
+  case "staff-invite": S.dialog={type:"staff-invite"}; renderLayer(); break;
+  case "staff-save": var sn=val("si-n"),se=val("si-e"); if(!sn||se.indexOf("@")<1)return dErr("Enter a name and a valid email."); S.staff.push([esc(sn),document.getElementById("si-r").value,"—","Off","Invited","—"]); audit("J. Mwangi","Invited",sn,""); S.dialog=null; render(); toast("Invite sent to "+se); break;
+  case "stab": S.setTab=t; render(); break;
+  case "perm": var arr=S.perm[a.getAttribute("data-k")].split(""); arr[i]=arr[i]==="1"?"0":"1"; S.perm[a.getAttribute("data-k")]=arr.join(""); audit("J. Mwangi","Changed permission",a.getAttribute("data-k"),"Role column "+i); render(); break;
+  case "int-etims": S.integ.etims="Connected"; toast("KRA eTIMS connection OK (simulated)"); render(); break;
+  case "int-mpesa": S.integ.mpesa="Testing…"; render(); setTimeout(function(){S.integ.mpesa="Test passed"; if(S.view==="firm-settings")render(); toast("KES 1 test received and matched");},1500); break;
+  case "int-google": S.integ.google=!S.integ.google; render(); break;
+  case "key-new": S.newKey="lxp_live_"+Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,10); S.keys.push(["New key","invoices:read","12 Nov 2026","Never"]); render(); break;
+  case "key-rm": S.keys.splice(i,1); S.newKey=""; render(); toast("Key revoked"); break;
+  case "hook-new": S.dialog={type:"hook-new"}; renderLayer(); break;
+  case "hook-save": var hu=val("hk-u"); if(!/^https:\/\/\S+\.\S+/.test(hu))return dErr("Use an https:// URL."); S.hooks.push([esc(hu),document.getElementById("hk-e").value,"Healthy"]); S.dialog=null; render(); break;
+  case "2fa-start": S.twofa.step=1; render(); break;
+  case "2fa-check": if(!/^\d{6}$/.test(val("tf-c"))){toast("Enter the 6 digits from the app");break;} S.twofa.step=2; render(); break;
+  case "2fa-done": if(!document.getElementById("tf-saved").checked){toast("Tick the box once your codes are saved");break;} S.twofa.step=3; S.staff[1][3]="On"; audit("A. Odhiambo","Enabled","Two-step login",""); render(); toast("Two-step login is on"); break;
+  case "dsr-new": S.dialog={type:"dsr-new"}; renderLayer(); break;
+  case "dsr-save": var dp=val("ds-p"); if(!dp)return dErr("Enter the person's name."); S.dsr.unshift(["12 Nov",esc(dp),document.getElementById("ds-t").value,"12 Dec","In progress"]); S.dialog=null; render(); break;
+  case "dsr-ready": S.dsr[i][4]="Ready"; render(); break;
+  case "notif": S.notif[a.getAttribute("data-k")][i]=a.checked?1:0; break;
+  case "sub-pay": S.dialog={type:"sub-pay"}; renderLayer(); break;
+  case "sub-save": S.sub={plan:document.getElementById("sp-p").value,state:"Active · renews 12 Dec 2026"}; S.dialog=null; render(); toast("Payment received. Plan active."); break;
+  case "tpl-sel": S.tplSel=i; render(); break;
+  case "tpl-add": var tn=val("tt-n"); if(tn){S.tplTasks[S.tpls[S.tplSel]].push([esc(tn),"Associate",parseInt(val("tt-d"),10)||7]); render();} break;
+  case "imp-next": S.imp.step++; render(); break;
+  case "imp-reset": S.imp.step=0; render(); break;
+  case "price-p": S.pricing=t; render(); break;
+  case "su-next": if(S.signup===0&&!document.getElementById("su-t").checked){toast("Accept the Terms and DPA to continue");break;} S.signup++; render(); break;
+  case "su-back": S.signup=Math.max(0,S.signup-1); render(); break;
+  case "pl-send": S.portalLogin=1; S.plErr=""; render(); break;
+  case "pl-back": e.preventDefault(); S.portalLogin=0; render(); break;
+  case "pl-in": if(!/^\d{6}$/.test(val("pl-c"))){S.plErr="Enter the 6-digit code.";render();break;} S.portalLogin=0; go("client-portal"); toast("Signed in as Peter Kariuki"); break;
+  case "user-menu": S.dialog={type:"user-menu"}; renderLayer(); break;
+  case "um-2fa": S.dialog=null; S.setTab="Security"; go("firm-settings"); break;
+  case "um-tour": S.dialog=null; S.role="Fee-earner"; go("dashboard"); S.tour=0; renderLayer(); break;
+  case "um-new": S.dialog={type:"whats-new"}; renderLayer(); break;
+  case "um-out": S.dialog=null; S.authStep="login"; S.view="sign-in"; try{history.replaceState(null,"","#sign-in");}catch(x){} render(); break;
+ }
+}
+
+var S=fresh();
+
+function fnCalc(){
+ var f=S.fn, fees=0, disb=0;
+ f.time.forEach(function(t){if(t.on)fees+=t.h*t.r;});
+ fees+=f.scaleLine; fees-=(f.credit||0);
+ f.disb.forEach(function(d){if(d.on)disb+=d.a;});
+ var vat=fees*0.16, total=fees+vat+disb, paid=f.payments.reduce(function(a,p){return a+p.amt;},0);
+ return {fees:fees,vat:vat,disb:disb,total:total,paid:paid,bal:Math.max(0,total-paid)};
+}
+function fnStatusChip(){
+ var f=S.fn,c=fnCalc();
+ if(f.status==="draft") return '<span class="chip">Draft</span>';
+ if(c.bal<=0) return '<span class="chip ok">Paid</span>';
+ if(c.paid>0) return '<span class="chip warn">Part paid</span>';
+ return '<span class="chip info">Issued</span>';
+}
+
+/* ---------------- routing ---------------- */
+var VIEWS=["sign-in","dashboard","tasks","matters","matter","new-matter","clients","client","compliance","kyc","calendar","time","documents","document","templates","billing","fee-note","reconciliation","aro-calculator","bill-of-costs","reports","staff","firm-settings","client-portal","portal-sign-in","pricing","signup","not-built"];
+function go(v){ if(v==="sign-in"){ S.authStep="login"; S.loginErr=""; S.tour=-1; } if(v!=="sign-in" && PUBLIC.indexOf(v)<0 && S.authStep!=="done"){ S.authStep="done"; S.profileDone=true; S.tourDone=true; }
+ S.view=v; S.demoOpen=false; if(location.hash.slice(1)!==v){ try{history.replaceState(null,"","#"+v);}catch(e){location.hash=v;} } render(); window.scrollTo(0,0); }
+function fromHash(){ var h=location.hash.slice(1); if(VIEWS.indexOf(h)>=0 && h!==S.view) go(h); }
+window.addEventListener("hashchange",fromHash);
+
+/* ---------------- shell ---------------- */
+function shell(active,inner){
+ var unpaidBadge=S.unmatched.length? '<span class="badge">'+S.unmatched.length+'</span>':'';
+ var item=function(v,label,i,extra){return '<button type="button" data-go="'+v+'"'+(active===v?' aria-current="page"':'')+'>'+ic(i)+label+(extra||"")+'</button>';};
+ return '<div class="app"><nav class="side" aria-label="Main">'+
+  '<div class="brand"><span class="mark">L</span>LexPro</div>'+
+  '<button type="button" class="pick" style="padding:10px 12px" data-act="firm-menu"><span><span class="muted" style="display:block;font-size:11px">FIRM</span><strong>'+(S.firm===0?"Mwangi &amp; Co. Advocates":"Otieno Wekesa LLP")+'</strong></span></button>'+
+  '<div class="nav">'+item("dashboard","Dashboard","dash")+item("tasks","Tasks","time")+item("matters","Matters","matter")+item("clients","Clients","client")+item("calendar","Calendar","cal")+item("time","Time","time")+item("documents","Documents","doc")+item("billing","Billing","bill",unpaidBadge)+item("compliance","Compliance","shield")+item("reports","Reports","chart")+item("staff","Staff","client")+item("firm-settings","Settings","gear")+
+  '<div class="sep">Client side</div>'+item("client-portal","Client portal preview","phone")+item("portal-sign-in","Portal sign-in","phone")+
+  '<div class="sep">Public site</div>'+item("pricing","Pricing","bill")+item("signup","Firm signup","client")+'</div></nav>'+
+  '<div class="main"><header class="top"><label class="sr" for="q">Search</label><input id="q" class="input" placeholder="Search matters, clients, documents" style="flex:1 1 260px;max-width:460px">'+
+  '<span style="flex:1"></span><button type="button" class="btn primary" data-act="start-fee-note">New fee note</button><button type="button" class="avatar" style="cursor:pointer" data-act="user-menu" aria-label="Account menu for Achieng Odhiambo">AO</button></header>'+
+  '<div class="content">'+inner+'</div></div></div>';
+}
+
+/* ---------------- views ---------------- */
+function vAuth(){
+ var s=S.authStep;
+ var art='<aside class="art"><span class="chip gold" style="align-self:flex-start">Built for Kenyan law firms</span><blockquote>Matters, time, eTIMS fee notes and M-Pesa collections in one place.</blockquote><p class="muted">Clickable prototype. Sample data only; nothing is saved or sent.</p></aside>';
+ var body="";
+ if(s==="login"){
+  body='<form id="login" novalidate><div class="brand"><span class="mark">L</span>LexPro</div><div><h1>Sign in</h1><p class="muted" style="margin-top:6px">Use your firm email address.</p></div>'+
+  (S.loginErr?'<div class="banner bad" role="alert"><span class="bar" style="background:var(--bad)"></span><span>'+esc(S.loginErr)+'</span></div>':'')+
+  '<label class="field" for="em">Email<input id="em" class="input" type="email" value="achieng@mwangi.co.ke" autocomplete="username"></label>'+
+  '<label class="field" for="pw">Password<input id="pw" class="input" type="password" placeholder="Any password works in the demo" autocomplete="current-password"></label>'+
+  '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="keep"> Keep me signed in</label><a href="#sign-in" data-act="noop">Forgot password?</a></div>'+
+  '<button class="btn primary" type="submit" style="min-height:46px">Sign in</button><p class="muted" style="text-align:center">New firm? <a href="#sign-in" data-act="noop">Start a 14-day free trial</a></p></form>';
+ } else if(s==="firm"){
+  body='<div class="box"><span class="chip gold" style="align-self:flex-start">Your email is in two firms</span><h1>Choose a firm</h1>'+
+  [["Mwangi &amp; Co. Advocates","Associate · Nairobi"],["Otieno Wekesa LLP","Consultant · Kisumu"]].map(function(f,i){return '<button type="button" class="pick" data-act="pick-firm" data-i="'+i+'" aria-pressed="'+(S.firm===i)+'"><span class="avatar">'+(i?"OW":"MC")+'</span><span><strong style="display:block">'+f[0]+'</strong><span class="muted" style="font-size:13px">'+f[1]+'</span></span></button>';}).join("")+
+  '<button class="btn primary" type="button" data-act="firm-continue" style="min-height:46px">Continue</button></div>';
+ } else if(s==="2fa"){
+  body='<form id="twofa" class="box" novalidate><span class="chip gold" style="align-self:flex-start">Two-step verification</span><h1>Enter your code</h1><p class="muted">Open your authenticator app and type the 6-digit code. Demo: any 6 digits.</p>'+
+  '<div class="code" role="group" aria-label="6-digit code">'+[1,2,3,4,5,6].map(function(i){return '<input class="input" inputmode="numeric" maxlength="1" aria-label="Digit '+i+'" id="c'+i+'">';}).join("")+'</div>'+
+  (S.loginErr?'<span class="err" role="alert">'+esc(S.loginErr)+'</span>':'')+
+  '<button class="btn primary" type="submit" style="min-height:46px">Verify</button><a href="#sign-in" data-act="noop">Use a recovery code instead</a></form>';
+ } else if(s==="profile"){
+  var e=S.profileErr;
+  body='<form id="profile" class="box" novalidate style="max-width:460px"><div><div style="display:flex;justify-content:space-between;font-size:13px;font-weight:600"><span>Profile</span><span>60%</span></div><div class="progress" style="margin-top:8px"><span style="width:60%"></span></div></div>'+
+  '<h1>Finish your profile</h1><p class="muted">Needed once, before you record billable time.</p>'+
+  '<label class="field" for="pp">Mobile number<input id="pp" class="input" placeholder="+254 7XX XXX XXX" value="'+esc(S.profile.phone)+'">'+(e.phone?'<span class="err">'+e.phone+'</span>':'')+'</label>'+
+  '<label class="field" for="pa">Practice area<select id="pa" class="input"><option>Commercial litigation</option><option>Conveyancing</option><option>Succession</option></select></label>'+
+  '<label class="field" for="pr">Billable rate, KES per hour<input id="pr" class="input" inputmode="numeric" placeholder="e.g. 10000" value="'+esc(S.profile.rate)+'">'+(e.rate?'<span class="err">'+e.rate+'</span>':'')+'</label>'+
+  '<div class="banner info"><span class="bar" style="background:var(--info)"></span><span>Partners also set up two-step login here. Associates can do it later in Settings.</span></div>'+
+  '<button class="btn primary" type="submit" style="min-height:46px">Save and continue</button></form>';
+ }
+ return '<div class="auth"><main class="pane">'+body+'</main>'+art+'</div>';
+}
+
+function vDashboard(){
+ var c=fnCalc();
+ var day=[["08:30","Mention","HCCC E123 of 2026 · Milimani High Court","info","Hearing"],["10:00","Draft sale agreement","Sale of LR 209/1234 · due today","","Task"],["12:00","Client call: Wanjiru Kamau","Succession of the late J. Kamau","","Call"],["14:30","File replying affidavit","ELC E045 of 2026 · was due 10 Nov","bad","Overdue"]];
+ return shell("dashboard",
+ '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-end"><div><h1>Good morning, Achieng</h1><p class="muted" style="margin-top:4px">Thursday 12 November 2026 · Fee-earner view</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="toast" data-msg="Timer started on HCCC E123 of 2026">Start timer</button><button class="btn primary" type="button" data-go="matter">Open HCCC E123</button></div></div>'+
+ '<div class="grid" data-tour="kpis">'+
+  '<div class="card kpi"><span class="muted">Billable hours this week</span><span class="v">18.5 h</span><div class="progress"><span style="width:53%"></span></div><span class="muted" style="font-size:12px">Target 35 h</span></div>'+
+  '<div class="card kpi"><span class="muted">Unbilled time</span><span class="v">'+(S.fn.status==="draft"?"KES 214,500":"KES 134,500")+'</span><span class="muted" style="font-size:12px">Across 6 matters</span></div>'+
+  '<div class="card kpi"><span class="muted">Hearings this week</span><span class="v">3</span><span class="muted" style="font-size:12px">Next: today 08:30</span></div>'+
+  '<div class="card kpi"><span class="muted">Overdue tasks</span><span class="v" style="color:var(--bad)">2</span><span class="muted" style="font-size:12px">Oldest: 2 days</span></div></div>'+
+ '<div class="row"><section class="card" style="flex:2 1 420px" data-tour="myday"><div style="display:flex;justify-content:space-between;align-items:center"><h2>My day</h2><span class="muted">4 items</span></div><ul class="list">'+
+  day.map(function(d){return '<li><strong style="width:52px;font-variant-numeric:tabular-nums">'+d[0]+'</strong><span style="flex:1"><span style="display:block;font-weight:500">'+d[1]+'</span><span class="muted" style="font-size:13px">'+d[2]+'</span></span><span class="chip '+d[3]+'">'+d[4]+'</span></li>';}).join("")+'</ul></section>'+
+ '<div style="flex:1 1 280px;display:flex;flex-direction:column;gap:20px"><section class="card" data-tour="money"><h2>Billing on your matters</h2><div style="display:flex;justify-content:space-between"><span>FN-0042 · Kariuki Holdings</span>'+fnStatusChip()+'</div><span class="muted" style="font-size:13px">'+(S.fn.status==="draft"?"Draft ready from unbilled time":"Balance "+KES(c.bal))+'</span><button class="btn" type="button" data-go="fee-note">Open fee note</button></section>'+
+ '<section class="card"><h2>Upcoming hearings</h2><ul class="list"><li><span><strong>Mon 16 Nov · Hearing</strong><br><span class="muted" style="font-size:13px">CMCC E778 of 2025 · Kibera Law Courts</span></span></li><li><span><strong>Wed 18 Nov · Mention</strong><br><span class="muted" style="font-size:13px">HCCC E123 of 2026 · Milimani</span></span></li></ul></section></div></div>');
+}
+
+var MATTERS=[["Kariuki Holdings v Nairobi Freight","Kariuki Holdings Ltd","HCCC E123/2026","18 Nov","J. Mwangi","Active","42,000"],["Sale of LR 209/1234","Wanjiru Kamau","—","—","A. Odhiambo","Active","18,000"],["Succession of the late J. Kamau","Kamau family","Succ. E301/2025","25 Nov","A. Odhiambo","Active","9,500"],["County v Contractor (arbitration)","Nairobi County Govt.","NCIA","2 Dec","J. Mwangi","Pending","120,000"]];
+function vMatters(){
+ return shell("matters",'<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;align-items:flex-end"><div><h1>Matters</h1><p class="muted">62 active · showing 4 sample matters</p></div><button class="btn primary" type="button" data-go="new-matter">New matter</button></div>'+
+ '<section class="card" style="padding:8px 8px 0"><div class="tablewrap"><table><thead><tr><th>Matter</th><th>Client</th><th>Number</th><th>Next date</th><th>Responsible</th><th>Status</th><th class="num">Unbilled (KES)</th></tr></thead><tbody>'+
+ MATTERS.map(function(m,i){return '<tr><td>'+(i===0?'<a href="#matter" data-go="matter">'+m[0]+'</a>':'<a href="#matters" data-act="toast" data-msg="Only HCCC E123 opens in full in this prototype">'+m[0]+'</a>')+'</td><td>'+m[1]+'</td><td>'+m[2]+'</td><td>'+m[3]+'</td><td>'+m[4]+'</td><td><span class="chip '+(m[5]==="Active"?"ok":"warn")+'">'+m[5]+'</span></td><td class="num">'+m[6]+'</td></tr>';}).join("")+'</tbody></table></div></section><p class="muted">The first matter opens in full; others show a note.</p>');
+}
+
+function vMatter(){
+ var c=fnCalc(), tabs=["Overview","Tasks","Time","Billing","Client account","Documents","Parties","Access","Notes"];
+ var tl=[["12 Nov","Time recorded","2.0 h · Drafting witness statements · Achieng O."],["10 Nov","Document uploaded","Replying affidavit (v2).pdf"],["05 Nov","Fee note issued","FN-0041 · KES 51,040 · eTIMS accepted · paid"],["28 Oct","Hearing","Directions given; mention on 18 Nov"]];
+ if(S.fn.status!=="draft") tl.unshift(["12 Nov","Fee note issued","FN-0042 · "+KES(c.total)+" · eTIMS accepted"]);
+ S.fn.payments.forEach(function(p){tl.unshift(["13 Nov","Payment received",KES(p.amt)+" · "+p.method+" · "+p.ref]);});
+ var body="";
+ if(S.matterTab==="Overview"){
+  body='<div class="row"><section class="card" style="flex:2 1 420px"><h2>Activity</h2><ul class="list">'+tl.map(function(t){return '<li><span class="muted" style="width:56px;font-size:13px">'+t[0]+'</span><span><strong style="display:block;font-weight:500">'+t[1]+'</strong><span class="muted" style="font-size:13px">'+t[2]+'</span></span></li>';}).join("")+'</ul></section>'+
+  '<div style="flex:1 1 280px;display:flex;flex-direction:column;gap:20px"><section class="card"><h2>Open tasks</h2><label style="display:flex;gap:10px;align-items:center"><input type="checkbox"> Prepare bundle for mention <span class="chip warn" style="margin-left:auto">17 Nov</span></label><label style="display:flex;gap:10px;align-items:center"><input type="checkbox"> Serve witness statements <span class="chip" style="margin-left:auto">20 Nov</span></label></section>'+
+  '<section class="card"><h2>Parties</h2><dl style="margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px"><dt class="muted">Client</dt><dd style="margin:0">Kariuki Holdings Ltd</dd><dt class="muted">Opposing</dt><dd style="margin:0">Nairobi Freight Co.</dd><dt class="muted">Counsel</dt><dd style="margin:0">Odhiambo &amp; Partners</dd></dl></section></div></div>';
+ } else if(S.matterTab==="Time"||S.matterTab==="Billing"){
+  body='<section class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h2>'+(S.matterTab==="Time"?"Time entries":"Fee notes")+'</h2><button class="btn primary" type="button" data-act="start-fee-note">'+(S.fn.status==="draft"?"Generate fee note":"Open FN-0042")+'</button></div><div class="tablewrap"><table><thead><tr><th>Date</th><th>Who</th><th>Description</th><th class="num">Hours</th><th class="num">KES</th><th>Status</th></tr></thead><tbody>'+
+  S.fn.time.map(function(t){return '<tr><td>'+t.d+'</td><td>'+t.who+'</td><td>'+t.desc+'</td><td class="num">'+t.h.toFixed(1)+'</td><td class="num">'+(t.h*t.r).toLocaleString("en-KE")+'</td><td><span class="chip '+(S.fn.status==="draft"?"":"ok")+'">'+(S.fn.status==="draft"?"Unbilled":"Billed FN-0042")+'</span></td></tr>';}).join("")+'</tbody></table></div></section>';
+ } else {
+  body=matterExtra(S.matterTab)||'';
+ }
+ return shell("matters",'<nav class="crumb" aria-label="Breadcrumb"><button type="button" data-go="matters">Matters</button> / HCCC E123 of 2026</nav>'+
+ '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;align-items:flex-start"><div style="display:flex;flex-direction:column;gap:8px"><h1>Kariuki Holdings Ltd v Nairobi Freight Co.</h1><div style="display:flex;gap:8px;flex-wrap:wrap"><span class="chip ok">Active</span><span class="chip bad">High priority</span><span class="chip">Commercial litigation</span><span class="chip info">Conflict cleared</span></div></div>'+
+ '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="toast" data-msg="Time entry form opens here">Record time</button><button class="btn primary" type="button" data-act="start-fee-note">'+(S.fn.status==="draft"?"Generate fee note":"View fee note")+'</button></div></div>'+
+ '<section class="card" style="flex-direction:row;flex-wrap:wrap;gap:28px">'+[["Case number","HCCC E123 of 2026"],["Court","Milimani High Court"],["Next date","Wed 18 Nov · Mention"],["Responsible partner","J. Mwangi"],["Fee basis","ARO scale (illustrative)"],["Client account",KES(lsum())],["Unbilled",S.fn.status==="draft"?"KES 86,000":"KES 0"]].map(function(m){return '<div style="display:flex;flex-direction:column;gap:2px;min-width:140px"><span class="muted" style="font-size:12px">'+m[0]+'</span><strong style="font-weight:600">'+m[1]+'</strong></div>';}).join("")+'</section>'+
+ '<div class="tabs" role="tablist">'+tabs.map(function(t){return '<button type="button" role="tab" aria-selected="'+(S.matterTab===t)+'" data-act="mtab" data-t="'+t+'">'+t+'</button>';}).join("")+'</div>'+body);
+}
+
+function vFeeNote(){
+ var f=S.fn,c=fnCalc(),draft=f.status==="draft",below=c.fees<ARO_MIN,approved=!!f.override;
+ var canIssue=draft && c.fees>0 && (!below||approved);
+ var head='<nav class="crumb" aria-label="Breadcrumb"><button type="button" data-go="billing">Billing</button> / '+f.no+'</nav>'+
+ '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start"><div><h1>Fee note '+f.no+'</h1><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'+fnStatusChip()+(f.kra?'<span class="chip ok">KRA eTIMS accepted</span>':'<span class="chip warn">Not yet sent to KRA</span>')+'</div><p class="muted" style="margin-top:6px">Kariuki Holdings Ltd · HCCC E123 of 2026</p></div>'+
+ '<div style="display:flex;gap:8px;flex-wrap:wrap">'+(draft?'<button class="btn" type="button" data-act="toast" data-msg="Draft saved">Save draft</button><button class="btn primary" type="button" data-act="issue"'+(canIssue?'':' disabled aria-describedby="issue-why"')+'>Issue and send to KRA eTIMS</button>':(c.bal>0?'<button class="btn" type="button" data-act="credit">Issue credit note</button><button class="btn" type="button" data-act="record-pay">Record payment</button><button class="btn primary" type="button" data-act="mpesa">Request M-Pesa payment</button>':'<button class="btn" type="button" data-go="client-portal">See client view</button>'))+'</div></div>';
+ var aro="";
+ if(draft && below){
+  aro='<div class="banner '+(approved?"ok":"warn")+'" role="status"><span class="bar" style="background:var(--'+(approved?"ok":"warn")+')"></span><div style="display:flex;flex-direction:column;gap:8px"><strong>'+(approved?"Partner override approved":"Professional fees are below the Advocates (Remuneration) Order minimum")+'</strong>'+
+  (approved?'<span>'+esc(f.override.by)+': “'+esc(f.override.reason)+'”. Logged in the audit trail.</span>':'<span>'+KES(c.fees)+' against an illustrative scale minimum of '+KES(ARO_MIN)+'. Bring fees up to scale, or ask a partner to approve issuing below it.</span><span id="issue-why" class="muted" style="font-size:12px">Issue stays disabled until one of these is done. Scale figures in the real product come from the official Order.</span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" type="button" data-act="apply-scale">Add balance of scale fee ('+KES(ARO_MIN-c.fees)+')</button><button class="btn sm" type="button" data-act="override">Request partner override</button></span>')+'</div></div>';
+ } else if(draft){
+  aro='<div class="banner ok"><span class="bar" style="background:var(--ok)"></span><span>Professional fees meet the illustrative scale minimum of '+KES(ARO_MIN)+'.</span></div>';
+ }
+ var left;
+ if(draft){
+  left='<section class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h2>Unbilled time</h2><span class="muted">Tick what goes on this fee note</span></div><div class="tablewrap"><table><thead><tr><th><span class="sr">Include</span></th><th>Date</th><th>Fee-earner</th><th>Description</th><th class="num">Hours</th><th class="num">Rate</th><th class="num">KES</th></tr></thead><tbody>'+
+  f.time.map(function(t,i){return '<tr><td><input type="checkbox" id="t'+i+'" data-act="tog-time" data-i="'+i+'"'+(t.on?" checked":"")+' aria-label="Include '+esc(t.desc)+'"></td><td>'+t.d+'</td><td>'+t.who+'</td><td>'+t.desc+'</td><td class="num">'+t.h.toFixed(1)+'</td><td class="num">'+t.r.toLocaleString("en-KE")+'</td><td class="num">'+(t.h*t.r).toLocaleString("en-KE")+'</td></tr>';}).join("")+
+  (f.scaleLine?'<tr><td></td><td>—</td><td>—</td><td>Balance of scale fee (ARO)</td><td class="num">—</td><td class="num">—</td><td class="num">'+f.scaleLine.toLocaleString("en-KE")+' <button class="btn ghost sm" type="button" data-act="rm-scale" aria-label="Remove scale line">Remove</button></td></tr>':'')+
+  '</tbody></table></div></section>'+
+  '<section class="card"><h2>Disbursements</h2><div class="tablewrap"><table><thead><tr><th><span class="sr">Include</span></th><th>Date</th><th>Type</th><th class="num">KES</th></tr></thead><tbody>'+
+  f.disb.map(function(d,i){return '<tr><td><input type="checkbox" id="d'+i+'" data-act="tog-disb" data-i="'+i+'"'+(d.on?" checked":"")+' aria-label="Include '+esc(d.t)+'"></td><td>'+d.d+'</td><td>'+d.t+'</td><td class="num">'+d.a.toLocaleString("en-KE")+'</td></tr>';}).join("")+'</tbody></table></div><div><button class="btn sm" type="button" data-act="disb-new">Add disbursement</button></div></section>';
+ } else {
+  left='<div class="paper"><div class="lh"><div><div class="firm">Mwangi &amp; Co. Advocates</div><div>Upper Hill, Nairobi · KRA PIN [firm PIN]</div></div><div style="text-align:right"><strong style="font-size:16px">FEE NOTE</strong><br>'+f.no+' · 12 Nov 2026<br>Due '+f.due+'</div></div>'+
+  '<div><strong>To:</strong> Kariuki Holdings Ltd, Mombasa Road, Nairobi<br><strong>Re:</strong> HCCC E123 of 2026, Kariuki Holdings Ltd v Nairobi Freight Co.</div>'+
+  '<table><thead><tr><th>Description</th><th class="num">KES</th></tr></thead><tbody><tr><td>Professional fees (schedule attached)</td><td class="num">'+c.fees.toLocaleString("en-KE",{minimumFractionDigits:2})+'</td></tr><tr><td>VAT 16%</td><td class="num">'+c.vat.toLocaleString("en-KE",{minimumFractionDigits:2})+'</td></tr><tr><td>Disbursements</td><td class="num">'+c.disb.toLocaleString("en-KE",{minimumFractionDigits:2})+'</td></tr><tr><td><strong>Total</strong></td><td class="num"><strong>'+c.total.toLocaleString("en-KE",{minimumFractionDigits:2})+'</strong></td></tr></tbody></table>'+
+  '<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;border-top:1px solid #E2DCCD;padding-top:14px">'+qr()+'<div style="line-height:1.7">KRA eTIMS invoice no. '+esc(f.kra.no)+'<br>Validated '+esc(f.kra.at)+'<br><strong>Pay by M-Pesa:</strong> Paybill [number], Account '+f.no+'</div></div></div>';
+ }
+ var right='<aside class="card" style="flex:1 1 280px;position:sticky;top:16px"><h2>Summary</h2>'+
+  sumRow("Professional fees",c.fees)+(S.fn.credit?'<div style="display:flex;justify-content:space-between;font-size:12px" class="muted"><span>After credit notes</span><span>-'+KES(S.fn.credit)+'</span></div>':'')+sumRow("VAT 16% on fees",c.vat)+sumRow("Disbursements",c.disb)+
+  '<div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);padding-top:12px;font-weight:700;font-size:16px"><span>Total</span><span style="font-variant-numeric:tabular-nums">'+KES(c.total)+'</span></div>'+
+  (draft?'':sumRow("Paid",c.paid)+'<div style="display:flex;justify-content:space-between;font-weight:700;color:'+(c.bal>0?"var(--warn)":"var(--ok)")+'"><span>Balance</span><span>'+KES(c.bal)+'</span></div>')+
+  (f.payments.length?'<div><h3 style="margin-bottom:6px">Payments</h3>'+f.payments.map(function(p){return '<div style="display:flex;justify-content:space-between;font-size:13px"><span>'+p.method+' · '+esc(p.ref)+'</span><span>'+KES(p.amt)+'</span></div>';}).join("")+'</div>':'')+
+  (draft?'<p class="muted" style="font-size:12px">Issuing submits this fee note to KRA eTIMS. After that it can only be corrected with a credit note.</p>':'')+'</aside>';
+ return shell("billing",head+aro+'<div class="row"><div style="flex:2 1 520px;min-width:0;display:flex;flex-direction:column;gap:20px">'+left+'</div>'+right+'</div>');
+}
+function sumRow(k,v){return '<div style="display:flex;justify-content:space-between"><span class="muted">'+k+'</span><span style="font-variant-numeric:tabular-nums">'+KES(v)+'</span></div>';}
+function qr(){var s='<svg width="96" height="96" viewBox="0 0 21 21" role="img" aria-label="Sample QR code" style="background:#fff;border:1px solid #E2DCCD">',seed=42;for(var y=0;y<21;y++)for(var x=0;x<21;x++){seed=(seed*9301+49297)%233280;var fin=(x<7&&y<7)||(x>13&&y<7)||(x<7&&y>13);var on=fin?((x%6===0||y%6===0||(x>1&&x<5&&y>1&&y<5))||(x>15&&x<19&&y>1&&y<5)||(x>15&&(x===14||x===20))):seed/233280>0.55;if(fin){var lx=x>13?x-14:x,ly=y>13?y-14:y;on=(lx===0||lx===6||ly===0||ly===6||(lx>1&&lx<5&&ly>1&&ly<5));}if(on)s+='<rect x="'+x+'" y="'+y+'" width="1" height="1" fill="#1B2230"/>';}return s+'</svg>';}
+
+function vBilling(){
+ var c=fnCalc(), tabs=["Fee notes","Unmatched M-Pesa ("+S.unmatched.length+")"];
+ var cur=S.billingTab.indexOf("Unmatched")===0?tabs[1]:tabs[0];
+ var body;
+ if(cur===tabs[0]){
+  var rows=[{no:"FN-0042",client:"Kariuki Holdings Ltd",total:c.total,paid:c.paid,status:S.fn.status==="draft"?"Draft":(c.bal<=0?"Paid":(c.paid?"Part paid":"Issued")),due:S.fn.due,link:true}].concat(S.others);
+  body='<section class="card" style="padding:8px 8px 0"><div class="tablewrap"><table><thead><tr><th>Fee note</th><th>Client</th><th>Due</th><th>Status</th><th class="num">Total</th><th class="num">Balance</th></tr></thead><tbody>'+
+  rows.map(function(r){var cl={Draft:"",Paid:"ok","Part paid":"warn",Issued:"info",Overdue:"bad"}[r.status];return '<tr><td>'+(r.link?'<a href="#fee-note" data-go="fee-note">'+r.no+'</a>':r.no)+'</td><td>'+r.client+'</td><td>'+r.due+'</td><td><span class="chip '+cl+'">'+r.status+'</span></td><td class="num">'+r.total.toLocaleString("en-KE")+'</td><td class="num">'+Math.max(0,r.total-r.paid).toLocaleString("en-KE")+'</td></tr>';}).join("")+'</tbody></table></div></section>';
+ } else {
+  body='<p class="muted">Paybill payments whose account number matched a fee note were applied automatically. These need a person.</p>'+
+  (S.unmatched.length?'<section class="card" style="padding:8px 8px 0"><div class="tablewrap"><table><thead><tr><th>Received</th><th>Paid by</th><th>Phone</th><th class="num">KES</th><th>Account entered</th><th><span class="sr">Action</span></th></tr></thead><tbody>'+
+  S.unmatched.map(function(u){return '<tr><td>'+u.when+'</td><td>'+u.name+'</td><td>'+u.phone+'</td><td class="num">'+u.amt.toLocaleString("en-KE")+'</td><td><span class="chip">'+u.ref+'</span></td><td><button class="btn sm" type="button" data-act="allocate" data-id="'+u.id+'">Allocate</button></td></tr>';}).join("")+'</tbody></table></div></section>':'<div class="banner ok"><span class="bar" style="background:var(--ok)"></span><span>All M-Pesa payments are allocated.</span></div>');
+ }
+ return shell("billing",'<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;align-items:flex-end"><div><h1>Billing</h1><p class="muted">November 2026</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">'+billingExtra()+'<button class="btn primary" type="button" data-act="start-fee-note">New fee note</button></div></div>'+
+ '<div class="grid"><div class="card kpi"><span class="muted">Unpaid fee notes</span><span class="v">'+KES(424000+(S.fn.status==="draft"?0:c.bal))+'</span></div><div class="card kpi"><span class="muted">Unmatched M-Pesa</span><span class="v">'+S.unmatched.length+'</span></div><div class="card kpi"><span class="muted">Client funds held</span><span class="v">'+KES(lsum()+2313200)+'</span></div></div>'+
+ '<div class="tabs" role="tablist">'+tabs.map(function(t){return '<button type="button" role="tab" aria-selected="'+(cur===t)+'" data-act="btab" data-t="'+t+'">'+t+'</button>';}).join("")+'</div>'+body);
+}
+
+function vKyc(){
+ var k=S.kyc, need=k.items.filter(function(i){return i.s!=="verified";}).length, verified=k.status==="Verified";
+ var chip={verified:["Verified","ok"],received:["Received · check it","info"],missing:["Missing","bad"]};
+ return shell("compliance",'<nav class="crumb" aria-label="Breadcrumb"><button type="button" data-go="clients">Clients</button> / Kariuki Holdings Ltd / KYC</nav>'+
+ '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start"><div><h1>Kariuki Holdings Ltd · KYC</h1><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><span class="chip">Corporate</span><span class="chip '+(verified?"ok":"warn")+'">'+k.status+'</span><span class="chip bad">High risk</span><span class="chip">Next review 12 May 2027</span></div></div>'+
+ '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="deposit">Record client deposit</button><button class="btn primary" type="button" data-act="kyc-verify"'+(need||verified?" disabled":"")+'>'+(verified?"Verified":"Mark verified")+'</button></div></div>'+
+ (verified?'<div class="banner ok"><span class="bar" style="background:var(--ok)"></span><span>KYC verified. Client-account deposits are allowed. Next review is set by the risk rating.</span></div>':'<div class="banner bad"><span class="bar" style="background:var(--bad)"></span><span><strong>Client-account deposits are blocked</strong> until KYC is verified. '+need+' item'+(need===1?"":"s")+' left.</span></div>')+
+ '<div class="row"><section class="card" style="flex:2 1 480px"><h2>Document checklist</h2><div class="tablewrap"><table><tbody>'+
+ k.items.map(function(it,i){var c=chip[it.s];return '<tr><td style="font-weight:500">'+it.k+'</td><td><span class="chip '+c[1]+'">'+c[0]+'</span></td><td class="num">'+(it.s==="missing"?'<button class="btn sm" type="button" data-act="kyc-recv" data-i="'+i+'">Mark received</button>':it.s==="received"?'<button class="btn sm" type="button" data-act="kyc-ok" data-i="'+i+'">Verify</button>':'')+'</td></tr>';}).join("")+'</tbody></table></div></section>'+
+ '<div style="flex:1 1 260px;display:flex;flex-direction:column;gap:20px"><section class="card"><h2>Risk rating</h2><div class="kpi"><span class="v" style="color:var(--bad)">High</span></div><ul style="margin:0;padding-left:18px;line-height:1.8"><li>Beneficial owner is a politically exposed person</li><li>Matter involves a land transaction</li><li>Source of funds not yet provided</li></ul></section>'+
+ '<section class="card"><h2>Screening</h2><p>PEP and sanctions lists checked 10 Nov 2026 by M. Njeri</p><span class="chip warn" style="align-self:flex-start">1 possible match to review</span></section></div></div>');
+}
+
+function vClients(){
+ var k=S.kyc.status==="Verified";
+ var rows=[["Kariuki Holdings Ltd","Corporate","3",k?["Verified","ok"]:["In review","warn"],true],["Wanjiru Kamau","Individual","1",["Verified","ok"]],["Nairobi County Govt.","Government","2",["Verified","ok"]],["Otieno Paul","Individual","1",["Missing documents","bad"]]];
+ return shell("clients",'<div><h1>Clients</h1><p class="muted">148 clients · showing 4 samples</p></div><section class="card" style="padding:8px 8px 0"><div class="tablewrap"><table><thead><tr><th>Client</th><th>Type</th><th>Active matters</th><th>KYC</th></tr></thead><tbody>'+
+ rows.map(function(r){return '<tr><td>'+(r[4]?'<a href="#client" data-go="client">'+r[0]+'</a>':r[0])+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td><td><span class="chip '+r[3][1]+'">'+r[3][0]+'</span></td></tr>';}).join("")+'</tbody></table></div></section>');
+}
+
+function vCalendar(){
+ var ev=S.events;
+ var cells=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(function(d){return '<div class="muted" style="font-size:12px;font-weight:600;padding:6px">'+d+'</div>';}).join("");
+ for(var i=0;i<6;i++) cells+='<div></div>';
+ for(var d=1;d<=30;d++) cells+='<div style="min-height:78px;border:1px solid var(--border);border-radius:6px;padding:6px;font-size:12px;'+(d===12?"border-color:var(--gold)":"")+'"><strong>'+d+'</strong>'+(ev[d]?ev[d].map(function(x){return '<div style="margin-top:4px"><span class="chip '+x[1]+'">'+x[0]+'</span></div>';}).join(""):'')+'</div>';
+ return shell("calendar",'<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;align-items:flex-end"><div><h1>November 2026</h1><span class="chip ok" style="margin-top:6px">Google Calendar synced</span></div></div><section class="card"><div class="tablewrap"><div style="min-width:560px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px">'+cells+'</div></div></section>');
+}
+
+function vPortal(){
+ var f=S.fn,c=fnCalc(),issued=f.status!=="draft";
+ var feeCard=issued?'<div style="display:flex;justify-content:space-between;align-items:center"><span><strong>'+f.no+'</strong><br><span class="muted" style="font-size:13px">'+(c.bal>0?"Due "+f.due+" · balance "+KES(c.bal):"Paid in full, thank you")+'</span></span>'+(c.bal>0?'':'<span class="chip ok">Paid</span>')+'</div>'+(c.bal>0?'<button class="btn primary" type="button" data-act="mpesa" data-portal="1" style="min-height:48px;width:100%">Pay '+KES(c.bal)+' with M-Pesa</button>':''):'<p class="muted">No fee notes waiting. (Issue FN-0042 on the firm side to see it here.)</p>';
+ return shell("client-portal",'<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;align-items:flex-end"><div><h1>Client portal preview</h1><p class="muted">What Peter Kariuki sees on his phone. It reads the same data as the firm side.</p></div><button class="btn" type="button" data-go="portal-sign-in">See portal sign-in</button></div>'+
+ '<div class="phone" role="region" aria-label="Client portal on a phone"><div style="display:flex;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid var(--border);background:var(--bg)"><span class="brand" style="font-size:18px"><span class="mark" style="width:28px;height:28px;font-size:14px">M</span></span><strong style="font-size:14px">Mwangi &amp; Co. Advocates</strong></div>'+
+ '<div class="ph-body"><h2>Hello, Peter</h2>'+
+ '<section class="card" style="padding:16px"><div style="display:flex;justify-content:space-between;gap:8px"><h3>Kariuki Holdings v Nairobi Freight</h3><span class="chip ok">Active</span></div><div><span class="muted" style="font-size:12px">NEXT DATE</span><br><strong>Wed 18 Nov 2026 · Mention</strong><br><span class="muted" style="font-size:13px">Milimani High Court</span></div><div style="background:var(--surface);border-radius:8px;padding:12px;font-size:13px"><span class="muted" style="font-size:11px;font-weight:600">UPDATE FROM YOUR ADVOCATE · 12 NOV</span><br>Witness statements are being finalised. Nothing is needed from you before the mention.</div></section>'+
+ '<section class="card" style="padding:16px"><h3>Fee notes</h3>'+feeCard+'</section>'+
+ '<section class="card" style="padding:16px"><h3>Documents</h3><a href="#client-portal" data-act="noop">Plaint (filed).pdf</a><a href="#client-portal" data-act="noop">Directions order 28 Oct.pdf</a><button class="btn" type="button" data-act="toast" data-msg="KYC upload opens the phone camera or files">Upload KYC documents</button></section></div>'+
+ '<div class="ph-nav"><span class="on">'+ic("dash")+'Home</span><span>'+ic("matter")+'Matters</span><span>'+ic("bill")+'Payments</span><span>'+ic("doc")+'Documents</span></div></div>');
+}
+
+function vNotBuilt(){
+ return shell("not-built",'<h1>Not in this prototype</h1><section class="card"><p>Every screen on the wireframe canvas is in this prototype. Use the sidebar to get back.</p><a href="https://claude.ai/artifact/Vre19xgxFjCSutUuNNh5eo">Open the wireframe canvas</a></section>');
+}
+
+/* ---------------- dialogs ---------------- */
+function dialogHtml(){
+ var d=S.dialog; if(!d) return ""; var xd=extDialog(d); if(xd) return xd;
+ var inner="";
+ if(d.type==="override"){
+  inner='<h2 id="dlg-t">Request partner override</h2><p class="muted">J. Mwangi (Responsible partner) approves or declines. In the demo, approval is instant.</p><label class="field" for="ov-r">Reason<textarea id="ov-r" class="input" placeholder="e.g. Fixed fee agreed in the signed engagement letter"></textarea></label>'+(d.err?'<span class="err" role="alert">'+d.err+'</span>':'')+
+  '<div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="button" data-act="override-send">Send for approval</button></div>';
+ } else if(d.type==="issue"){
+  var st=d.stage;
+  inner='<h2 id="dlg-t">Issuing FN-0042</h2><ol class="steps">'+[["Lock fee note and number it",1],["Submit to KRA eTIMS",2],["KRA validates and returns invoice number",3],["Generate PDF with QR code",4]].map(function(s){return '<li class="'+(st>s[1]?"done":st===s[1]?"now":"")+'"><span class="dot"></span>'+s[0]+'</li>';}).join("")+'</ol>'+
+  (st>4?'<div class="banner ok"><span class="bar" style="background:var(--ok)"></span><span>Accepted by KRA eTIMS. Invoice number '+esc(S.fn.kra.no)+' (sample).</span></div><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" type="button" data-act="close">View fee note</button><button class="btn primary" type="button" data-act="mpesa">Request M-Pesa payment</button></div>':'<p class="muted">Simulated. The real call goes through the background worker and retries if KRA is slow.</p>');
+ } else if(d.type==="mpesa"){
+  var c=fnCalc();
+  if(!d.stage){
+   inner='<h2 id="dlg-t">'+(d.portal?"Pay with M-Pesa":"Request payment by M-Pesa")+'</h2><p class="muted">FN-0042 · balance '+KES(c.bal)+'</p><div class="grid"><label class="field" for="mp-p">'+(d.portal?"Your M-Pesa number":"Client phone")+'<input id="mp-p" class="input" value="+254 711 234 220"></label><label class="field" for="mp-a">Amount, KES<input id="mp-a" class="input" inputmode="numeric" value="'+Math.round(c.bal)+'"></label></div>'+(d.err?'<span class="err" role="alert">'+d.err+'</span>':'')+
+   '<div style="background:var(--surface);border-radius:8px;padding:12px;font-size:13px">'+(d.portal?"You'll get an M-Pesa prompt on this phone. Enter your PIN to pay.":"The client gets an M-Pesa prompt on their phone to pay Mwangi &amp; Co. Advocates, account FN-0042.")+'</div><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="button" data-act="mpesa-send">Send prompt</button></div>';
+  } else {
+   inner='<h2 id="dlg-t">M-Pesa payment</h2><ol class="steps">'+[["Prompt sent to "+esc(d.phone),1],["Waiting for PIN on the phone",2],["Payment confirmed by Safaricom",3],["Applied to FN-0042 and receipt sent",4]].map(function(s){return '<li class="'+(d.stage>s[1]?"done":d.stage===s[1]?"now":"")+'"><span class="dot"></span>'+s[0]+'</li>';}).join("")+'</ol>'+
+   (d.stage>4?'<div class="banner ok"><span class="bar" style="background:var(--ok)"></span><span>'+KES(d.amt)+' received. Ref '+esc(d.ref)+' (sample). Balance now '+KES(fnCalc().bal)+'.</span></div><div style="display:flex;justify-content:flex-end"><button class="btn primary" type="button" data-act="close">Done</button></div>':'<p class="muted">Simulated. In production Safaricom calls LexPro back when the client enters their PIN.</p>');
+  }
+ } else if(d.type==="record-pay"){
+  inner='<h2 id="dlg-t">Record payment</h2><div class="grid"><label class="field" for="rp-a">Amount, KES<input id="rp-a" class="input" value="'+Math.round(fnCalc().bal)+'"></label><label class="field" for="rp-m">Method<select id="rp-m" class="input"><option>Bank transfer</option><option>Cheque</option><option>Cash</option></select></label><label class="field" for="rp-r">Reference<input id="rp-r" class="input" placeholder="e.g. bank slip number"></label></div>'+(d.err?'<span class="err" role="alert">'+d.err+'</span>':'')+
+  '<div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="button" data-act="record-pay-save">Save payment</button></div>';
+ } else if(d.type==="allocate"){
+  var u=S.unmatched.filter(function(x){return x.id===d.id;})[0], cc=fnCalc();
+  var opts=[{no:"FN-0042",bal:S.fn.status==="draft"?0:cc.bal,ok:S.fn.status!=="draft"},{no:"FN-0039",bal:12000,ok:true},{no:"FN-0040",bal:412000,ok:true}];
+  inner='<h2 id="dlg-t">Allocate '+KES(u.amt)+'</h2><p class="muted">From '+u.name+' · '+u.phone+' · account entered "'+u.ref+'"</p><fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px"><legend class="field" style="margin-bottom:6px">Apply to</legend>'+
+  opts.map(function(o,i){return '<label class="pick" style="cursor:'+(o.ok?"pointer":"not-allowed")+';opacity:'+(o.ok?1:.5)+'"><input type="radio" name="al" value="'+o.no+'"'+(o.ok&&i===(S.fn.status==="draft"?1:0)?" checked":"")+(o.ok?"":" disabled")+'><span><strong>'+o.no+'</strong><br><span class="muted" style="font-size:13px">'+(o.ok?"Balance "+KES(o.bal):"Still a draft: issue it first")+'</span></span></label>';}).join("")+'</fieldset>'+
+  '<div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="button" data-act="allocate-save" data-id="'+u.id+'">Allocate payment</button></div>';
+ } else if(d.type==="deposit"){
+  inner=S.kyc.status==="Verified"?'<h2 id="dlg-t">Record client deposit</h2><label class="field" for="dp">Amount, KES<input id="dp" class="input" value="50000"></label><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="button" data-act="deposit-save">Save deposit</button></div>':
+  '<h2 id="dlg-t">Deposit blocked</h2><div class="banner bad"><span class="bar" style="background:var(--bad)"></span><span>Kariuki Holdings Ltd has incomplete KYC. Client money can\'t be received until it is verified, or a partner overrides with a reason.</span></div><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" type="button" data-act="close">Close</button><button class="btn primary" type="button" data-act="close" data-go="kyc">Finish KYC</button></div>';
+ }
+ return '<div class="scrim" data-act="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-t">'+inner+'</div></div>';
+}
+
+/* ---------------- tour ---------------- */
+var TOUR=[["kpis","Your week at a glance","Billable hours against your target, unbilled time and anything overdue."],["myday","My day","Tasks, hearings and calls due today, in time order."],["money","Billing on your matters","Fee notes you can issue straight from unbilled time."],["nav","Everything else","Matters, clients, billing and compliance live in the sidebar."]];
+function tourHtml(){
+ if(S.tour<0) return "";
+ var t=TOUR[S.tour], el=t[0]==="nav"?document.querySelector(".side .nav"):document.querySelector('[data-tour="'+t[0]+'"]');
+ if(!el) return "";
+ var r=el.getBoundingClientRect(), pad=6, top=Math.min(window.innerHeight-230,r.bottom+14), left=Math.max(16,Math.min(window.innerWidth-356,r.left));
+ if(r.bottom+250>window.innerHeight && r.top>260) top=r.top-230;
+ return '<div class="tour-hole" style="top:'+(r.top-pad)+'px;left:'+(r.left-pad)+'px;width:'+(r.width+pad*2)+'px;height:'+(r.height+pad*2)+'px"></div>'+
+ '<div class="tour-card dialog" role="dialog" aria-labelledby="tour-t" style="top:'+Math.max(16,top)+'px;left:'+left+'px;padding:20px;gap:10px"><span class="muted" style="font-size:11px;font-weight:600;letter-spacing:.08em">STEP '+(S.tour+1)+' OF '+TOUR.length+' · WELCOME TOUR</span><h2 id="tour-t">'+t[1]+'</h2><p>'+t[2]+'</p>'+
+ '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><button class="btn ghost" type="button" data-act="tour-skip">Skip tour</button><span style="display:flex;gap:8px">'+(S.tour>0?'<button class="btn" type="button" data-act="tour-back">Back</button>':'')+'<button class="btn primary" type="button" data-act="tour-next">'+(S.tour===TOUR.length-1?"Finish":"Next")+'</button></span></div></div>';
+}
+
+/* ---------------- render ---------------- */
+function render(){
+ var v=S.view, html;
+ if(v==="sign-in") html=vAuth();
+ else html={dashboard:vDash,tasks:vTasks,matters:vMatters,matter:vMatter,"new-matter":vNewMatter,"fee-note":vFeeNote,billing:vBilling,kyc:vKyc,clients:vClients,client:vClient,compliance:vCompliance,calendar:vCalendar,time:vTime,documents:vDocs,document:vDoc,templates:vTemplates,reconciliation:vRecon,"aro-calculator":vAro,"bill-of-costs":vBoc,reports:vReports,staff:vStaff,"firm-settings":vSettings,"client-portal":vPortal,"portal-sign-in":vPortalLogin,pricing:vPricing,signup:vSignup,"not-built":vNotBuilt}[v]();
+ document.getElementById("root").innerHTML=html;
+ renderLayer();
+}
+function renderLayer(){
+ var demo='<div class="demo">'+(S.demoOpen?'<div class="menu" role="menu"><span class="h">Jump to</span>'+[["sign-in","Sign in"],["dashboard","Dashboard"],["matter","Matter workspace"],["new-matter","New matter + conflict check"],["fee-note","Fee note FN-0042"],["billing","Billing"],["compliance","Compliance"],["reports","Reports"],["firm-settings","Settings"],["client-portal","Client portal"],["pricing","Public pricing"]].map(function(x){return '<button type="button" role="menuitem" data-go="'+x[0]+'">'+x[1]+'</button>';}).join("")+'<span class="h">Demo</span><button type="button" role="menuitem" data-act="reset">Reset all sample data</button></div>':'')+
+ '<button class="btn" type="button" data-act="demo" aria-expanded="'+S.demoOpen+'" style="border-color:var(--gold)">Prototype menu</button></div>';
+ document.getElementById("layer").innerHTML=dialogHtml()+tourHtml()+(S.toast?'<div class="toast" role="status">'+esc(S.toast)+'</div>':'')+demo;
+ var f=document.querySelector(".dialog input, .dialog textarea, .dialog button.primary");
+ if(S.dialog && f && !S.dialog.focused){ S.dialog.focused=true; f.focus(); }
+}
+var toastT;
+function toast(m){S.toast=m; renderLayer(); clearTimeout(toastT); toastT=setTimeout(function(){S.toast="";renderLayer();},2600);}
+function later(ms,fn){setTimeout(function(){fn();renderLayer(); if(S.view!=="sign-in") render();},ms);}
+var val=function(id){var e=document.getElementById(id);return e?e.value.trim():"";};
+
+/* ---------------- events ---------------- */
+document.addEventListener("click",function(e){
+ var g=e.target.closest("[data-go]"), a=e.target.closest("[data-act]");
+ if(a && a.getAttribute("data-act")==="scrim" && e.target!==a) a=null;
+ if(g && !(a && a!==g && a.contains(g))){ e.preventDefault(); if(S.dialog && g.closest(".dialog")) S.dialog=null; go(g.getAttribute("data-go")); return; }
+ if(!a) return;
+ var act=a.getAttribute("data-act"), i=+a.getAttribute("data-i");
+ switch(act){
+  case "noop": e.preventDefault(); toast("Not part of this prototype"); break;
+  case "demo": S.demoOpen=!S.demoOpen; renderLayer(); break;
+  case "reset": S=fresh(); try{history.replaceState(null,"","#sign-in");}catch(x){} render(); toast("Sample data reset"); break;
+  case "toast": toast(a.getAttribute("data-msg")); break;
+  case "firm-menu": toast("Firm switcher: for people who work with more than one firm"); break;
+  case "pick-firm": S.firm=i; render(); break;
+  case "firm-continue": S.authStep="2fa"; S.loginErr=""; render(); var c1=document.getElementById("c1"); if(c1)c1.focus(); break;
+  case "mtab": S.matterTab=a.getAttribute("data-t"); render(); break;
+  case "btab": S.billingTab=a.getAttribute("data-t"); render(); break;
+  case "start-fee-note": S.matterTab="Overview"; go("fee-note"); break;
+  case "tog-time": S.fn.time[i].on=a.checked; render(); break;
+  case "tog-disb": S.fn.disb[i].on=a.checked; render(); break;
+  case "apply-scale": var c=fnCalc(); S.fn.scaleLine=Math.max(0,ARO_MIN-(c.fees-S.fn.scaleLine)); render(); toast("Scale balance added: fees now meet the minimum"); break;
+  case "rm-scale": S.fn.scaleLine=0; render(); break;
+  case "override": S.dialog={type:"override"}; renderLayer(); break;
+  case "override-send": var r=val("ov-r"); if(r.length<8){S.dialog.err="Give a reason of at least a few words; it goes in the audit log.";S.dialog.focused=false;renderLayer();break;}
+   S.fn.override={by:"Approved by J. Mwangi, 12 Nov 10:38",reason:r}; audit("J. Mwangi","Approved","ARO override FN-0042",r); S.dialog=null; render(); toast("Override approved by J. Mwangi"); break;
+  case "issue": S.dialog={type:"issue",stage:1};
+   S.fn.status="issued"; S.fn.kra={no:"KRACU0100004512/042",at:"12 Nov 2026 10:42"}; audit("A. Odhiambo","Issued","Fee note FN-0042","Sent to KRA eTIMS"); renderLayer();
+   later(700,function(){S.dialog&&(S.dialog.stage=2);}); later(1500,function(){S.dialog&&(S.dialog.stage=3);}); later(2300,function(){S.dialog&&(S.dialog.stage=4);}); later(2900,function(){S.dialog&&(S.dialog.stage=5);}); break;
+  case "mpesa": if(S.fn.status==="draft"){toast("Issue the fee note first");break;} S.dialog={type:"mpesa",stage:0,portal:a.getAttribute("data-portal")==="1"}; renderLayer(); break;
+  case "mpesa-send": var amt=parseFloat(val("mp-a").replace(/[, ]/g,"")), ph=val("mp-p"), bal=fnCalc().bal;
+   if(!(amt>0)){S.dialog.err="Enter an amount above zero.";S.dialog.focused=false;renderLayer();break;}
+   if(amt>bal){S.dialog.err="That is more than the balance of "+KES(bal)+".";S.dialog.focused=false;renderLayer();break;}
+   if(!/^\+?254\s?7\d/.test(ph.replace(/\s/g,"").replace(/^\+?254/,"+254"))&&!/^07\d/.test(ph.replace(/\s/g,""))){S.dialog.err="Use a Safaricom number like +254 7XX XXX XXX.";S.dialog.focused=false;renderLayer();break;}
+   var ref="QK"+String(Math.floor(1e7+Math.random()*9e7)), dd=S.dialog; dd.stage=1; dd.phone=ph; dd.amt=amt; dd.ref=ref; renderLayer();
+   later(900,function(){dd.stage=2;}); later(2400,function(){dd.stage=3;}); later(3000,function(){dd.stage=4; S.fn.payments.push({amt:amt,method:"M-Pesa",ref:ref});}); later(3500,function(){dd.stage=5; toast("Payment of "+KES(amt)+" applied to FN-0042");}); break;
+  case "record-pay": S.dialog={type:"record-pay"}; renderLayer(); break;
+  case "record-pay-save": var ra=parseFloat(val("rp-a").replace(/[, ]/g,"")), rb=fnCalc().bal;
+   if(!(ra>0)||ra>rb){S.dialog.err="Enter an amount between 1 and "+KES(rb)+".";S.dialog.focused=false;renderLayer();break;}
+   S.fn.payments.push({amt:ra,method:document.getElementById("rp-m").value,ref:val("rp-r")||"no reference"}); S.dialog=null; render(); toast("Payment recorded"); break;
+  case "allocate": S.dialog={type:"allocate",id:+a.getAttribute("data-id")}; renderLayer(); break;
+  case "allocate-save": var id=+a.getAttribute("data-id"), sel=document.querySelector('input[name="al"]:checked'); if(!sel){toast("Choose a fee note");break;}
+   var u=S.unmatched.filter(function(x){return x.id===id;})[0];
+   if(sel.value==="FN-0042"){ var b=fnCalc().bal; S.fn.payments.push({amt:Math.min(u.amt,b),method:"M-Pesa (allocated)",ref:u.name}); }
+   else S.others.forEach(function(o){if(o.no===sel.value){o.paid=Math.min(o.total,o.paid+u.amt); o.status=o.paid>=o.total?"Paid":"Part paid";}});
+   S.unmatched=S.unmatched.filter(function(x){return x.id!==id;}); S.dialog=null; render(); toast(KES(u.amt)+" allocated to "+sel.value); break;
+  case "kyc-recv": S.kyc.items[i].s="received"; render(); break;
+  case "kyc-ok": S.kyc.items[i].s="verified"; render(); break;
+  case "kyc-verify": S.kyc.status="Verified"; audit("M. Njeri","Verified","KYC Kariuki Holdings Ltd",""); render(); toast("KYC verified. Deposits allowed."); break;
+  case "deposit": S.dialog={type:"deposit"}; renderLayer(); break;
+  case "deposit-save": S.ledger.push(["12 Nov","Deposit on account","DEP-"+S.ledger.length,parseFloat(val("dp").replace(/[, ]/g,""))||0,0]); audit("F. Wambui","Recorded","Client deposit","Kariuki Holdings Ltd"); S.dialog=null; render(); toast("Deposit recorded to client account"); break;
+  case "close": S.dialog=null; if(S.view==="fee-note"||S.view==="client-portal"||S.view==="billing") render(); else renderLayer(); break;
+  case "scrim": if(e.target===a && !(S.dialog&&(S.dialog.type==="issue"&&S.dialog.stage<5||S.dialog.type==="mpesa"&&S.dialog.stage>0&&S.dialog.stage<5))){S.dialog=null; render();} break;
+  case "tour-next": if(S.tour<TOUR.length-1){S.tour++;scrollTour();} else {S.tour=-1;S.tourDone=true;toast("Replay the tour any time from the help menu");} renderLayer(); break;
+  case "tour-back": S.tour=Math.max(0,S.tour-1); scrollTour(); renderLayer(); break;
+  case "tour-skip": S.tour=-1; S.tourDone=true; renderLayer(); break;
+  default: extAct(act,a,e,i);
+ }
+});
+function scrollTour(){var t=TOUR[S.tour]; var el=t&&(t[0]==="nav"?document.querySelector(".side .nav"):document.querySelector('[data-tour="'+t[0]+'"]')); if(el) el.scrollIntoView({block:"center"});}
+window.addEventListener("resize",function(){if(S.tour>=0)renderLayer();});
+window.addEventListener("scroll",function(){if(S.tour>=0)renderLayer();},{passive:true});
+document.addEventListener("keydown",function(e){ if(e.key==="Escape"){ if(S.dialog && !(S.dialog.stage>0&&S.dialog.stage<5)){S.dialog=null;renderLayer();} else if(S.tour>=0){S.tour=-1;S.tourDone=true;renderLayer();} else if(S.demoOpen){S.demoOpen=false;renderLayer();} } });
+document.addEventListener("input",function(e){
+ if(e.target.closest(".code")){ var n=+e.target.id.slice(1); e.target.value=e.target.value.replace(/\D/g,"").slice(0,1); if(e.target.value&&n<6) document.getElementById("c"+(n+1)).focus(); }
+});
+document.addEventListener("change",function(e){ if(e.target.getAttribute("data-chg")==="role"){ S.role=e.target.value; render(); } });
+setInterval(function(){ var el=document.getElementById("timer"); if(el&&S.timer&&S.timer.running) el.textContent=hhmmss(Date.now()-S.timer.start); },1000);
+document.addEventListener("submit",function(e){
+ e.preventDefault(); var id=e.target.id;
+ if(id==="ai-q"){ var q=val("aiq"); S.ai.answer=q?'<strong>Answer:</strong> The directions order puts costs "in the cause" (Directions order 28 Oct, p. 1, item 3). No other document on this matter mentions costs. <span class="muted">AI-generated; check the source.</span>':''; S.ai.credits+=1; render(); return; }
+ if(id==="login"){ if(!val("em")||!val("pw")){S.loginErr="Enter your email and password.";render();return;} S.loginErr=""; S.authStep="firm"; render(); }
+ else if(id==="twofa"){ var code=[1,2,3,4,5,6].map(function(i){return val("c"+i);}).join(""); if(code.length<6){S.loginErr="Enter all 6 digits.";render();return;} S.loginErr=""; S.authStep="profile"; render(); }
+ else if(id==="profile"){ S.profile.phone=val("pp"); S.profile.rate=val("pr"); var er={};
+  if(!/^(\+?254|0)7\d{8}$/.test(S.profile.phone.replace(/\s/g,""))) er.phone="Use a Kenyan mobile number, e.g. +254 712 345 678.";
+  if(!(parseFloat(S.profile.rate.replace(/,/g,""))>0)) er.rate="Enter your hourly rate in KES.";
+  S.profileErr=er; if(er.phone||er.rate){render();return;}
+  S.authStep="done"; S.profileDone=true; S.view="dashboard"; try{history.replaceState(null,"","#dashboard");}catch(x){} render(); S.tour=0; renderLayer(); }
+});
+
+/* start */
+var h0=location.hash.slice(1);
+if(VIEWS.indexOf(h0)>=0 && h0!=="sign-in") go(h0); else render();
+})();
+</script>
+</body>
+</html>

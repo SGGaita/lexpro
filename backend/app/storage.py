@@ -40,7 +40,9 @@ def _platform_cfg():
     }
 
 # Local fallback (dev only — when platform R2 is not configured)
-_LOCAL_UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "/app/uploads"))
+# On Vercel only /tmp is writable and it is wiped between instances, so production
+# deployments must configure R2 (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY).
+_LOCAL_UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "/tmp/lexpro-uploads" if os.getenv("VERCEL") else "/app/uploads"))
 
 
 def _platform_r2_configured() -> bool:

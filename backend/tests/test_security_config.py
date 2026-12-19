@@ -86,8 +86,8 @@ def test_production_hides_api_docs(monkeypatch):
     app = _fresh_app(monkeypatch, ENVIRONMENT="production", DEBUG="false", SECRET_KEY=STRONG_SECRET,
                      ENCRYPTION_KEY=Fernet.generate_key().decode(), ENABLE_ADMIN_ROUTES="true")
     client = TestClient(app)
-    assert client.get("/docs").status_code == 404
-    assert client.get("/openapi.json").status_code == 404
+    assert client.get("/api/docs").status_code == 404
+    assert client.get("/api/openapi.json").status_code == 404
     assert client.post("/api/v1/admin/init-db").status_code == 404
 
 
@@ -107,3 +107,22 @@ def test_key_rotation_roundtrip(monkeypatch):
     assert crypto.decrypt(token) == "s3cret"
     rotated = crypto.rotate(token)
     assert Fernet(new.encode()).decrypt(rotated.encode()).decode() == "s3cret"
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("postgres://u:p@ep-x-pooler.eu-central-1.aws.neon.tech/db?sslmode=require&channel_binding=require",
+     "postgresql+asyncpg://u:p@ep-x-pooler.eu-central-1.aws.neon.tech/db"),
+    ("postgresql://u:p@host/db?sslmode=require&application_name=lexpro",
+     "postgresql+asyncpg://u:p@host/db?application_name=lexpro"),
+    ("postgresql+asyncpg://u:p@db:5432/lexprodb", "postgresql+asyncpg://u:p@db:5432/lexprodb"),
+])
+def test_hosted_database_urls_are_normalised_for_asyncpg(monkeypatch, raw, expected):
+    s = _settings(monkeypatch, DATABASE_URL=raw)
+    assert s.async_database_url == expected
+
+
+def test_neon_pooler_detected_and_ssl_required(monkeypatch):
+    s = _settings(monkeypatch, DATABASE_URL="postgres://u:p@ep-x-pooler.neon.tech/db?sslmode=require")
+    assert s.db_uses_pooler and s.db_requires_ssl
+    local = _settings(monkeypatch, DATABASE_URL="postgresql+asyncpg://u:p@localhost:5432/db")
+    assert not local.db_uses_pooler and not local.db_requires_ssl
