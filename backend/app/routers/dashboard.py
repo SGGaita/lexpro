@@ -5,6 +5,7 @@ from datetime import datetime
 from app.database import get_db
 from app.models import User, Tenant, Client, Case, Invoice, TimeEntry, CalendarEvent, CaseStatus, InvoiceStatus
 from app.schemas import DashboardStats
+from app.auth.permissions import Perm, has_permission
 from app.auth.deps import get_current_user, get_current_tenant
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
@@ -12,6 +13,7 @@ router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 
 @router.get("/stats", response_model=DashboardStats)
 async def get_stats(
+    current_user: User = Depends(get_current_user),
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
@@ -39,6 +41,12 @@ async def get_stats(
     upcoming = await db.scalar(
         select(func.count(CalendarEvent.id)).where(CalendarEvent.tenant_id == tid, CalendarEvent.date >= now)
     )
+
+    if not has_permission(current_user, Perm.BILLING_VIEW):
+        # Figures about the firm's money are hidden from roles without billing access.
+        pending_inv = overdue_inv = 0
+        total_billed = total_revenue = 0
+        unbilled_hours = 0
 
     collection_rate = round((total_revenue / total_billed * 100), 1) if total_billed > 0 else 0.0
 

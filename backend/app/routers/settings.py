@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from app.database import get_db
 from app.models import Tenant, StorageConfig, StorageProvider
+from app.auth.permissions import Perm, require_permission
 from app.auth.deps import get_current_tenant, get_current_user
 from app.models import User
 from app.crypto import encrypt, decrypt
@@ -64,7 +65,7 @@ class SettingsOut(BaseModel):
 
 # ─── GET /settings ─────────────────────────────────────────────────────────────
 
-@router.get("", response_model=SettingsOut)
+@router.get("", response_model=SettingsOut, dependencies=[Depends(require_permission(Perm.SETTINGS_VIEW))])
 async def get_settings(
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
@@ -108,7 +109,7 @@ async def get_settings(
 
 # ─── PUT /settings/profile ─────────────────────────────────────────────────────
 
-@router.put("/profile", response_model=SettingsOut)
+@router.put("/profile", response_model=SettingsOut, dependencies=[Depends(require_permission(Perm.SETTINGS_MANAGE))])
 async def update_profile(
     body: FirmProfileUpdate,
     tenant: Tenant = Depends(get_current_tenant),
@@ -123,7 +124,7 @@ async def update_profile(
 
 # ─── PUT /settings/storage ─────────────────────────────────────────────────────
 
-@router.put("/storage", response_model=StorageConfigOut)
+@router.put("/storage", response_model=StorageConfigOut, dependencies=[Depends(require_permission(Perm.SETTINGS_MANAGE))])
 async def update_storage(
     body: StorageConfigUpdate,
     tenant: Tenant = Depends(get_current_tenant),
@@ -237,7 +238,7 @@ async def update_storage(
 
 # ─── POST /settings/storage/verify ─────────────────────────────────────────────
 
-@router.post("/storage/verify")
+@router.post("/storage/verify", dependencies=[Depends(require_permission(Perm.SETTINGS_MANAGE))])
 async def verify_storage(
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),

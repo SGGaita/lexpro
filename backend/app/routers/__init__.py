@@ -27,6 +27,7 @@ from app.schemas import (
     UserOut, UserCreate, UserUpdate,
     TimeEntryOut, TimeEntryCreate, TimeEntryUpdate,
 )
+from app.auth.permissions import Perm, has_permission, require_permission
 from app.auth.deps import get_current_user, get_current_tenant
 from app.auth.jwt import hash_password
 
@@ -44,7 +45,7 @@ def tenant_filter(query, model, tenant_id: str):
 
 clients_router = APIRouter(prefix="/clients", tags=["Clients"])
 
-@clients_router.get("", response_model=List[ClientOut])
+@clients_router.get("", response_model=List[ClientOut], dependencies=[Depends(require_permission(Perm.CLIENTS_VIEW))])
 async def list_clients(
     search: Optional[str] = None,
     type: Optional[str] = None,
@@ -69,7 +70,7 @@ async def list_clients(
         out.append(d)
     return out
 
-@clients_router.post("", response_model=ClientOut, status_code=201)
+@clients_router.post("", response_model=ClientOut, status_code=201, dependencies=[Depends(require_permission(Perm.CLIENTS_CREATE))])
 async def create_client(
     body: ClientCreate,
     tenant: Tenant = Depends(get_current_tenant),
@@ -84,7 +85,7 @@ async def create_client(
     d.total_billed = 0
     return d
 
-@clients_router.get("/{client_id}", response_model=ClientOut)
+@clients_router.get("/{client_id}", response_model=ClientOut, dependencies=[Depends(require_permission(Perm.CLIENTS_VIEW))])
 async def get_client(
     client_id: str,
     tenant: Tenant = Depends(get_current_tenant),
@@ -101,7 +102,7 @@ async def get_client(
     d.total_billed = total_billed
     return d
 
-@clients_router.put("/{client_id}", response_model=ClientOut)
+@clients_router.put("/{client_id}", response_model=ClientOut, dependencies=[Depends(require_permission(Perm.CLIENTS_EDIT))])
 async def update_client(
     client_id: str,
     body: ClientUpdate,
@@ -118,7 +119,7 @@ async def update_client(
     await db.refresh(client)
     return ClientOut.model_validate(client)
 
-@clients_router.delete("/{client_id}", status_code=204)
+@clients_router.delete("/{client_id}", status_code=204, dependencies=[Depends(require_permission(Perm.CLIENTS_DELETE))])
 async def delete_client(
     client_id: str,
     tenant: Tenant = Depends(get_current_tenant),
@@ -145,7 +146,7 @@ async def _enrich_case(case: Case, db: AsyncSession) -> CaseOut:
         d.assigned_to = r.scalar_one_or_none()
     return d
 
-@cases_router.get("", response_model=List[CaseOut])
+@cases_router.get("", response_model=List[CaseOut], dependencies=[Depends(require_permission(Perm.CASES_VIEW))])
 async def list_cases(
     search: Optional[str] = None,
     status: Optional[str] = None,
@@ -163,7 +164,7 @@ async def list_cases(
     result = await db.execute(q.order_by(Case.filed.desc()))
     return [await _enrich_case(c, db) for c in result.scalars().all()]
 
-@cases_router.get("/{case_id}", response_model=CaseOut)
+@cases_router.get("/{case_id}", response_model=CaseOut, dependencies=[Depends(require_permission(Perm.CASES_VIEW))])
 async def get_case(
     case_id: str,
     tenant: Tenant = Depends(get_current_tenant),
@@ -175,7 +176,7 @@ async def get_case(
         raise not_found("Case")
     return await _enrich_case(case, db)
 
-@cases_router.post("", response_model=CaseOut, status_code=201)
+@cases_router.post("", response_model=CaseOut, status_code=201, dependencies=[Depends(require_permission(Perm.CASES_CREATE))])
 async def create_case(
     body: CaseCreate,
     tenant: Tenant = Depends(get_current_tenant),
@@ -187,7 +188,7 @@ async def create_case(
     await db.refresh(case)
     return await _enrich_case(case, db)
 
-@cases_router.put("/{case_id}", response_model=CaseOut)
+@cases_router.put("/{case_id}", response_model=CaseOut, dependencies=[Depends(require_permission(Perm.CASES_EDIT))])
 async def update_case(
     case_id: str,
     body: CaseUpdate,
@@ -204,7 +205,7 @@ async def update_case(
     await db.refresh(case)
     return await _enrich_case(case, db)
 
-@cases_router.delete("/{case_id}", status_code=204)
+@cases_router.delete("/{case_id}", status_code=204, dependencies=[Depends(require_permission(Perm.CASES_DELETE))])
 async def delete_case(
     case_id: str,
     tenant: Tenant = Depends(get_current_tenant),
@@ -233,7 +234,7 @@ async def _enrich_invoice(inv: Invoice, db: AsyncSession) -> InvoiceOut:
         d.client_name = r.scalar_one_or_none()
     return d
 
-@billing_router.get("", response_model=List[InvoiceOut])
+@billing_router.get("", response_model=List[InvoiceOut], dependencies=[Depends(require_permission(Perm.BILLING_VIEW))])
 async def list_invoices(
     status: Optional[str] = None,
     tenant: Tenant = Depends(get_current_tenant),
@@ -246,7 +247,7 @@ async def list_invoices(
     result = await db.execute(q.order_by(Invoice.issued.desc()))
     return [await _enrich_invoice(i, db) for i in result.scalars().all()]
 
-@billing_router.post("", response_model=InvoiceOut, status_code=201)
+@billing_router.post("", response_model=InvoiceOut, status_code=201, dependencies=[Depends(require_permission(Perm.BILLING_CREATE))])
 async def create_invoice(
     body: InvoiceCreate,
     tenant: Tenant = Depends(get_current_tenant),
@@ -266,7 +267,7 @@ async def create_invoice(
     await db.refresh(invoice)
     return await _enrich_invoice(invoice, db)
 
-@billing_router.put("/{invoice_id}", response_model=InvoiceOut)
+@billing_router.put("/{invoice_id}", response_model=InvoiceOut, dependencies=[Depends(require_permission(Perm.BILLING_EDIT))])
 async def update_invoice(
     invoice_id: str,
     body: InvoiceUpdate,
@@ -317,7 +318,7 @@ async def _get_storage(tenant_id: str, db: AsyncSession) -> Optional[StorageConf
     return r.scalar_one_or_none()
 
 
-@documents_router.get("", response_model=List[DocumentOut])
+@documents_router.get("", response_model=List[DocumentOut], dependencies=[Depends(require_permission(Perm.DOCUMENTS_VIEW))])
 async def list_documents(
     search: Optional[str] = None,
     type: Optional[str] = None,
@@ -337,7 +338,7 @@ async def list_documents(
     return [await _enrich_doc(doc, db) for doc in docs]
 
 
-@documents_router.post("/upload", response_model=DocumentOut, status_code=201)
+@documents_router.post("/upload", response_model=DocumentOut, status_code=201, dependencies=[Depends(require_permission(Perm.DOCUMENTS_UPLOAD))])
 async def upload_document(
     file: UploadFile = File(...),
     name: Optional[str] = Form(None),
@@ -374,7 +375,7 @@ async def upload_document(
     return await _enrich_doc(doc, db)
 
 
-@documents_router.post("", response_model=DocumentOut, status_code=201)
+@documents_router.post("", response_model=DocumentOut, status_code=201, dependencies=[Depends(require_permission(Perm.DOCUMENTS_UPLOAD))])
 async def create_document(
     body: DocumentCreate,
     current_user: User = Depends(get_current_user),
@@ -389,7 +390,7 @@ async def create_document(
     return await _enrich_doc(doc, db)
 
 
-@documents_router.get("/{doc_id}/download")
+@documents_router.get("/{doc_id}/download", dependencies=[Depends(require_permission(Perm.DOCUMENTS_VIEW))])
 async def download_document(
     doc_id: str,
     tenant: Tenant = Depends(get_current_tenant),
@@ -424,7 +425,7 @@ async def download_document(
     )
 
 
-@documents_router.delete("/{doc_id}", status_code=204)
+@documents_router.delete("/{doc_id}", status_code=204, dependencies=[Depends(require_permission(Perm.DOCUMENTS_DELETE))])
 async def delete_document(
     doc_id: str,
     tenant: Tenant = Depends(get_current_tenant),
@@ -452,7 +453,7 @@ async def delete_document(
 
 calendar_router = APIRouter(prefix="/calendar", tags=["Calendar"])
 
-@calendar_router.get("", response_model=List[EventOut])
+@calendar_router.get("", response_model=List[EventOut], dependencies=[Depends(require_permission(Perm.CALENDAR_VIEW))])
 async def list_events(
     upcoming_only: bool = False,
     tenant: Tenant = Depends(get_current_tenant),
@@ -487,7 +488,7 @@ async def _enrich_event(event: CalendarEvent, db: AsyncSession) -> EventOut:
     return d
 
 
-@calendar_router.post("", response_model=EventOut, status_code=201)
+@calendar_router.post("", response_model=EventOut, status_code=201, dependencies=[Depends(require_permission(Perm.CALENDAR_EDIT))])
 async def create_event(
     body: EventCreate,
     tenant: Tenant = Depends(get_current_tenant),
@@ -508,7 +509,7 @@ async def create_event(
         pass
     return enriched
 
-@calendar_router.put("/{event_id}", response_model=EventOut)
+@calendar_router.put("/{event_id}", response_model=EventOut, dependencies=[Depends(require_permission(Perm.CALENDAR_EDIT))])
 async def update_event(
     event_id: str,
     body: EventUpdate,
@@ -534,7 +535,7 @@ async def update_event(
         pass
     return enriched
 
-@calendar_router.delete("/{event_id}", status_code=204)
+@calendar_router.delete("/{event_id}", status_code=204, dependencies=[Depends(require_permission(Perm.CALENDAR_EDIT))])
 async def delete_event(
     event_id: str,
     tenant: Tenant = Depends(get_current_tenant),
@@ -559,7 +560,23 @@ async def delete_event(
 
 staff_router = APIRouter(prefix="/staff", tags=["Staff"])
 
-@staff_router.get("", response_model=List[UserOut])
+
+def _parse_role(value) -> UserRole:
+    """Accept a role by display value ("Senior Partner") or name ("senior_partner")."""
+    if isinstance(value, UserRole):
+        return value
+    for r in UserRole:
+        if value in (r.value, r.name):
+            return r
+    raise HTTPException(status_code=422, detail=f"Unknown role: {value}. Use one of: {', '.join(r.value for r in UserRole)}.")
+
+
+async def _admin_count(db: AsyncSession, tenant_id: str) -> int:
+    return await db.scalar(
+        select(func.count(User.id)).where(User.tenant_id == tenant_id, User.role == UserRole.admin, User.is_active == True)  # noqa: E712
+    ) or 0
+
+@staff_router.get("", response_model=List[UserOut], dependencies=[Depends(require_permission(Perm.STAFF_VIEW))])
 async def list_staff(
     role: Optional[str] = None,
     tenant: Tenant = Depends(get_current_tenant),
@@ -571,13 +588,14 @@ async def list_staff(
     result = await db.execute(q.order_by(User.name))
     return [UserOut.model_validate(u) for u in result.scalars().all()]
 
-@staff_router.post("", response_model=UserOut, status_code=201)
+@staff_router.post("", response_model=UserOut, status_code=201, dependencies=[Depends(require_permission(Perm.STAFF_MANAGE))])
 async def create_staff(
     body: UserCreate,
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
     data = body.model_dump(exclude={"password"})
+    data["role"] = _parse_role(data.get("role"))
     user = User(
         tenant_id=tenant.id,
         hashed_password=hash_password(body.password),
@@ -588,7 +606,7 @@ async def create_staff(
     await db.refresh(user)
     return UserOut.model_validate(user)
 
-@staff_router.put("/{user_id}", response_model=UserOut)
+@staff_router.put("/{user_id}", response_model=UserOut, dependencies=[Depends(require_permission(Perm.STAFF_MANAGE))])
 async def update_staff(
     user_id: str,
     body: UserUpdate,
@@ -599,14 +617,20 @@ async def update_staff(
     user = result.scalar_one_or_none()
     if not user:
         raise not_found("Staff member")
-    for k, v in body.model_dump(exclude_none=True).items():
+    changes = body.model_dump(exclude_none=True)
+    if "role" in changes:
+        changes["role"] = _parse_role(changes["role"])
+        if user.role == UserRole.admin and changes["role"] != UserRole.admin:
+            if user.is_default_admin or await _admin_count(db, tenant.id) <= 1:
+                raise HTTPException(status_code=400, detail="This is the firm's only or default admin. Make someone else admin first.")
+    for k, v in changes.items():
         setattr(user, k, v)
     await db.flush()
     await db.refresh(user)
     return UserOut.model_validate(user)
 
 
-@staff_router.put("/{user_id}/set-default-admin", response_model=UserOut)
+@staff_router.put("/{user_id}/set-default-admin", response_model=UserOut, dependencies=[Depends(require_permission(Perm.STAFF_MANAGE))])
 async def set_default_admin(
     user_id: str,
     tenant: Tenant = Depends(get_current_tenant),
@@ -628,7 +652,7 @@ async def set_default_admin(
     return UserOut.model_validate(user)
 
 
-@staff_router.delete("/{user_id}", status_code=204)
+@staff_router.delete("/{user_id}", status_code=204, dependencies=[Depends(require_permission(Perm.STAFF_MANAGE))])
 async def delete_staff(
     user_id: str,
     tenant: Tenant = Depends(get_current_tenant),
@@ -666,9 +690,16 @@ async def list_time_entries(
     billable: Optional[bool] = None,
     billed: Optional[bool] = None,
     user_id: Optional[str] = None,
+    current_user: User = Depends(get_current_user),
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
+    if has_permission(current_user, Perm.TIME_VIEW_ALL):
+        pass
+    elif has_permission(current_user, Perm.TIME_RECORD):
+        user_id = current_user.id  # people who only record their own time see only their own
+    else:
+        raise HTTPException(status_code=403, detail=f"Your role ({current_user.role.value}) can't view time entries.")
     q = select(TimeEntry).where(TimeEntry.tenant_id == tenant.id)
     if billable is not None:
         q = q.where(TimeEntry.is_billable == billable)
@@ -695,7 +726,7 @@ async def list_time_entries(
         out.append(d)
     return out
 
-@time_router.post("", response_model=TimeEntryOut, status_code=201)
+@time_router.post("", response_model=TimeEntryOut, status_code=201, dependencies=[Depends(require_permission(Perm.TIME_RECORD))])
 async def create_time_entry(
     body: TimeEntryCreate,
     current_user: User = Depends(get_current_user),
@@ -713,10 +744,11 @@ async def create_time_entry(
     d.amount = entry.hours * entry.rate
     return d
 
-@time_router.put("/{entry_id}", response_model=TimeEntryOut)
+@time_router.put("/{entry_id}", response_model=TimeEntryOut, dependencies=[Depends(require_permission(Perm.TIME_RECORD))])
 async def update_time_entry(
     entry_id: str,
     body: TimeEntryUpdate,
+    current_user: User = Depends(get_current_user),
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
@@ -724,6 +756,8 @@ async def update_time_entry(
     entry = result.scalar_one_or_none()
     if not entry:
         raise not_found("Time entry")
+    if entry.user_id != current_user.id and not has_permission(current_user, Perm.TIME_MANAGE):
+        raise HTTPException(status_code=403, detail="You can only change your own time entries.")
     for k, v in body.model_dump(exclude_none=True).items():
         setattr(entry, k, v)
     await db.flush()
@@ -732,9 +766,10 @@ async def update_time_entry(
     d.amount = entry.hours * entry.rate
     return d
 
-@time_router.delete("/{entry_id}", status_code=204)
+@time_router.delete("/{entry_id}", status_code=204, dependencies=[Depends(require_permission(Perm.TIME_RECORD))])
 async def delete_time_entry(
     entry_id: str,
+    current_user: User = Depends(get_current_user),
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
@@ -742,4 +777,6 @@ async def delete_time_entry(
     entry = result.scalar_one_or_none()
     if not entry:
         raise not_found("Time entry")
+    if entry.user_id != current_user.id and not has_permission(current_user, Perm.TIME_MANAGE):
+        raise HTTPException(status_code=403, detail="You can only change your own time entries.")
     await db.delete(entry)

@@ -1,90 +1,10 @@
 """Integration tests for issue #2 (Auth hardening). Need Postgres: TEST_DATABASE_URL,
 default postgresql+asyncpg://postgres:postgres@localhost:5432/lexpro_test."""
-import importlib
-import os
-import sys
-import time
 from datetime import timedelta
 
-import pyotp
-import pytest
 from cryptography.fernet import Fernet
-from fastapi.testclient import TestClient
 
-TEST_DB = os.getenv("TEST_DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5432/lexpro_test")
-CSRF = {"X-LexPro-CSRF": "1"}
-PASSWORD = "Correct-Horse-9"
-
-
-@pytest.fixture(scope="module")
-def env():
-    mp = pytest.MonkeyPatch()
-    for k, v in {
-        "ENVIRONMENT": "development", "DATABASE_URL": TEST_DB, "SECRET_KEY": "s" * 48,
-        "ENCRYPTION_KEY": Fernet.generate_key().decode(), "DEBUG": "false",
-    }.items():
-        mp.setenv(k, v)
-    for mod in [m for m in sys.modules if m == "app" or m.startswith("app.")]:
-        del sys.modules[mod]
-    main = importlib.import_module("app.main")
-    db = importlib.import_module("app.database")
-    try:
-        with TestClient(main.app) as c:  # runs startup (create_all)
-            yield {"client": c, "app": main.app, "db": db, "models": importlib.import_module("app.models")}
-    except OSError as exc:  # pragma: no cover
-        pytest.skip(f"Postgres not available: {exc}")
-    finally:
-        mp.undo()
-
-
-@pytest.fixture
-def ctx(env):
-    c = env["client"]
-    c.cookies.clear()
-
-    async def wipe():
-        async with env["db"].engine.begin() as conn:
-            names = ", ".join(t.name for t in env["db"].Base.metadata.sorted_tables)
-            await conn.exec_driver_sql(f"TRUNCATE {names} CASCADE")
-    c.portal.call(wipe)
-    env["run"] = c.portal.call
-    return env
-
-
-def make_firm(ctx, name, users):
-    """users: list of (email, role) — returns {"tenant_id":..., email: user_id}"""
-    m = ctx["models"]
-    from app.auth.jwt import hash_password
-    hashed = hash_password(PASSWORD)
-
-    async def go():
-        async with ctx["db"].AsyncSessionLocal() as s:
-            t = m.Tenant(name=name, color="#D4A843")
-            s.add(t)
-            await s.flush()
-            out = {"tenant_id": t.id}
-            for email, role in users:
-                u = m.User(tenant_id=t.id, name=email.split("@")[0], email=email,
-                           hashed_password=hashed, role=role)
-                s.add(u)
-                await s.flush()
-                out[email] = u.id
-            await s.commit()
-            return out
-    return ctx["run"](go)
-
-
-def login(c, email, password=PASSWORD, **extra):
-    return c.post("/api/v1/auth/login", json={"email": email, "password": password, **extra}, headers=CSRF)
-
-
-def totp_code(secret, offset_steps=0):
-    return pyotp.TOTP(secret).at(int(time.time()) + 30 * offset_steps)
-
-
-def roles(ctx):
-    return ctx["models"].UserRole
-
+from dbkit import CSRF, PASSWORD, env, ctx, make_firm, login, totp_code, roles  # noqa: F401
 
 # ── Cookies, CSRF ─────────────────────────────────────────────────────────────
 

@@ -4,9 +4,10 @@ import { Box, Typography } from "@mui/material";
 import Sidebar from "./Sidebar";
 import { useApp } from "../context/AppContext";
 
-export default function Layout({ children, title }) {
+export default function Layout({ children, title, requireAny }) {
   const router = useRouter();
-  const { isAuthenticated, loading, mfaSetupRequired } = useApp();
+  const { isAuthenticated, loading, mfaSetupRequired, can } = useApp();
+  const allowed = !requireAny || requireAny.some((p) => can(p));
   const onSecurityPage = router.pathname === "/settings/security";
 
   useEffect(() => {
@@ -27,7 +28,16 @@ export default function Layout({ children, title }) {
             {title}
           </Typography>
         </Box>
-        <Box sx={{ flex: 1, p: 3, background: "var(--bg-base)" }}>{children}</Box>
+        <Box sx={{ flex: 1, p: 3, background: "var(--bg-base)" }}>
+          {allowed ? children : (
+            <Box sx={{ maxWidth: 480, mx: "auto", mt: 8, textAlign: "center" }}>
+              <Typography sx={{ fontWeight: 600, mb: 1 }}>This page isn't available for your role</Typography>
+              <Typography sx={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
+                Ask your firm's Admin if you need access.
+              </Typography>
+            </Box>
+          )}
+        </Box>
       </Box>
     </Box>
   );

@@ -24,6 +24,7 @@ import CasesIcon from "@mui/icons-material/Cases";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import InsertDriveFileIcon from "@mui/icons-material/InsertDriveFile";
 
+import Can from "../../components/Can";
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const DOC_TYPES = [
@@ -431,10 +432,12 @@ function EmptyState({ onUpload }) {
       <DescriptionIcon sx={{ fontSize: 48, mb: 2, opacity: 0.25 }} />
       <Typography sx={{ fontSize: "1rem", fontWeight: 500, mb: 0.5 }}>No documents yet</Typography>
       <Typography sx={{ fontSize: "0.8rem", mb: 3 }}>Upload court filings, contracts, evidence and more</Typography>
-      <Button variant="contained" startIcon={<UploadIcon />} onClick={onUpload}
-        sx={{ fontSize: "0.82rem", background: "var(--accent-gold)", color: "#000", "&:hover": { background: "var(--accent-gold-dim)" } }}>
-        Upload Document
-      </Button>
+      <Can perm="documents.upload">
+        <Button variant="contained" startIcon={<UploadIcon />} onClick={onUpload}
+          sx={{ fontSize: "0.82rem", background: "var(--accent-gold)", color: "#000", "&:hover": { background: "var(--accent-gold-dim)" } }}>
+          Upload Document
+        </Button>
+      </Can>
     </Box>
   );
 }
@@ -513,7 +516,7 @@ export default function Documents() {
   const headerCellSx = { fontSize: "0.68rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em", fontWeight: 600, borderColor: "var(--border)", py: 1, px: 1.5, background: "var(--bg-elevated)" };
 
   return (
-    <Layout title="Document Vault">
+    <Layout title="Document Vault" requireAny={["documents.view"]}>
       {/* Stats */}
       <Box sx={{ display: "flex", gap: 1.5, mb: 2.5, flexWrap: "wrap" }}>
         <StatCard label="Total Docs" value={stats.total} />
@@ -547,11 +550,13 @@ export default function Documents() {
 
         <Box sx={{ flex: 1 }} />
         <Typography sx={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{filtered.length} document{filtered.length !== 1 ? "s" : ""}</Typography>
-        <Button variant="contained" size="small" startIcon={<UploadIcon sx={{ fontSize: 16 }} />}
-          onClick={() => setUploadOpen(true)}
-          sx={{ fontSize: "0.8rem", background: "var(--accent-gold)", color: "#000", "&:hover": { background: "var(--accent-gold-dim)" } }}>
-          Upload Document
-        </Button>
+        <Can perm="documents.upload">
+          <Button variant="contained" size="small" startIcon={<UploadIcon sx={{ fontSize: 16 }} />}
+            onClick={() => setUploadOpen(true)}
+            sx={{ fontSize: "0.8rem", background: "var(--accent-gold)", color: "#000", "&:hover": { background: "var(--accent-gold-dim)" } }}>
+            Upload Document
+          </Button>
+        </Can>
       </Box>
 
       {/* Content */}
@@ -614,12 +619,14 @@ export default function Documents() {
                                 <DownloadIcon sx={{ fontSize: 15 }} />
                               </IconButton>
                             </Tooltip>
-                            <Tooltip title="Delete">
-                              <IconButton size="small" onClick={(e) => { e.stopPropagation(); setDeleteTarget(doc); }}
-                                sx={{ color: "var(--text-muted)", "&:hover": { color: "#E74C3C" } }}>
-                                <DeleteOutlinedIcon sx={{ fontSize: 15 }} />
-                              </IconButton>
-                            </Tooltip>
+                            <Can perm="documents.delete">
+                              <Tooltip title="Delete">
+                                <IconButton size="small" onClick={(e) => { e.stopPropagation(); setDeleteTarget(doc); }}
+                                  sx={{ color: "var(--text-muted)", "&:hover": { color: "#E74C3C" } }}>
+                                  <DeleteOutlinedIcon sx={{ fontSize: 15 }} />
+                                </IconButton>
+                              </Tooltip>
+                            </Can>
                           </Box>
                         </TableCell>
                       </TableRow>

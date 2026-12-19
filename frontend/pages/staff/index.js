@@ -24,9 +24,10 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import StarIcon from "@mui/icons-material/Star";
 import LockIcon from "@mui/icons-material/Lock";
 
+import Can from "../../components/Can";
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const ROLES = ["Admin", "Senior Partner", "Partner", "Associate", "Junior Associate", "Paralegal"];
+const ROLES = ["Admin", "Senior Partner", "Partner", "Associate", "Junior Associate", "Paralegal", "Accounts", "Compliance"];
 const STATUSES = ["Active", "Inactive", "On Leave"];
 
 const ROLE_COLOR = {
@@ -36,6 +37,8 @@ const ROLE_COLOR = {
   "Associate":       "#4A90D9",
   "Junior Associate":"#2ECC71",
   "Paralegal":       "#9B59B6",
+  "Accounts":        "#16A085",
+  "Compliance":      "#E67E22",
 };
 const AVATAR_BG = ["#D4A843","#4A90D9","#2ECC71","#E74C3C","#9B59B6","#F39C12","#1ABC9C","#E67E22"];
 
@@ -440,28 +443,30 @@ function MemberRow({ member, index, selected, onClick, onEdit, onDelete, onSetDe
       </Box>
 
       {/* Actions */}
-      <Box sx={{ display: "flex", gap: 0.25, flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
-        <Tooltip title="Edit">
-          <IconButton size="small" onClick={() => onEdit(member)} sx={{ color: "var(--text-muted)", "&:hover": { color: "var(--accent-gold)" } }}>
-            <EditIcon sx={{ fontSize: 15 }} />
-          </IconButton>
-        </Tooltip>
-        <Tooltip title={deleteTooltip}>
-          <span>
-            <IconButton size="small" onClick={() => canDelete && onDelete(member)} disabled={!canDelete}
-              sx={{ color: canDelete ? "var(--text-muted)" : "var(--text-muted)", opacity: canDelete ? 1 : 0.35, "&:hover": canDelete ? { color: "#E74C3C" } : {} }}>
-              {member.is_default_admin ? <LockIcon sx={{ fontSize: 14 }} /> : <DeleteOutlinedIcon sx={{ fontSize: 15 }} />}
-            </IconButton>
-          </span>
-        </Tooltip>
-        {canSetDefault && (
-          <Tooltip title="Set as Default Admin">
-            <IconButton size="small" onClick={() => onSetDefault(member)} sx={{ color: "var(--text-muted)", "&:hover": { color: "var(--accent-gold)" } }}>
-              <StarIcon sx={{ fontSize: 14 }} />
+      <Can perm="staff.manage">
+        <Box sx={{ display: "flex", gap: 0.25, flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
+          <Tooltip title="Edit">
+            <IconButton size="small" onClick={() => onEdit(member)} sx={{ color: "var(--text-muted)", "&:hover": { color: "var(--accent-gold)" } }}>
+              <EditIcon sx={{ fontSize: 15 }} />
             </IconButton>
           </Tooltip>
-        )}
-      </Box>
+          <Tooltip title={deleteTooltip}>
+            <span>
+              <IconButton size="small" onClick={() => canDelete && onDelete(member)} disabled={!canDelete}
+                sx={{ color: canDelete ? "var(--text-muted)" : "var(--text-muted)", opacity: canDelete ? 1 : 0.35, "&:hover": canDelete ? { color: "#E74C3C" } : {} }}>
+                {member.is_default_admin ? <LockIcon sx={{ fontSize: 14 }} /> : <DeleteOutlinedIcon sx={{ fontSize: 15 }} />}
+              </IconButton>
+            </span>
+          </Tooltip>
+          {canSetDefault && (
+            <Tooltip title="Set as Default Admin">
+              <IconButton size="small" onClick={() => onSetDefault(member)} sx={{ color: "var(--text-muted)", "&:hover": { color: "var(--accent-gold)" } }}>
+                <StarIcon sx={{ fontSize: 14 }} />
+              </IconButton>
+            </Tooltip>
+          )}
+        </Box>
+      </Can>
     </Box>
   );
 }
@@ -469,9 +474,9 @@ function MemberRow({ member, index, selected, onClick, onEdit, onDelete, onSetDe
 // ─── Detail Panel ─────────────────────────────────────────────────────────────
 
 function DetailPanel({ member, index, onEdit, onDelete, onSetDefault, onClose, staffCount }) {
-  const { currentUser } = useApp();
+  const { currentUser, can } = useApp();
   const [mfaMsg, setMfaMsg] = useState("");
-  const canResetMfa = currentUser?.role === "Admin" && currentUser?.id !== member?.id;
+  const canResetMfa = can("staff.manage") && currentUser?.id !== member?.id;
   const resetMfa = async () => {
     if (!window.confirm(`Reset two-step verification for ${member.name}? They'll be signed out everywhere and must set it up again if their role requires it.`)) return;
     try {
@@ -555,43 +560,45 @@ function DetailPanel({ member, index, onEdit, onDelete, onSetDefault, onClose, s
         <Divider sx={{ borderColor: "var(--border)" }} />
 
         {/* Actions */}
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-          <Button fullWidth variant="outlined" size="small" startIcon={<EditIcon sx={{ fontSize: 14 }} />} onClick={() => onEdit(member)}
-            sx={{ fontSize: "0.78rem", borderColor: "var(--border)", color: "var(--text-secondary)", justifyContent: "flex-start", "&:hover": { borderColor: "var(--accent-gold-dim)", color: "var(--accent-gold)" } }}>
-            Edit Profile
-          </Button>
-
-          {canSetDefault && (
-            <Button fullWidth variant="outlined" size="small" startIcon={<StarIcon sx={{ fontSize: 14, color: "var(--accent-gold)" }} />} onClick={() => onSetDefault(member)}
-              sx={{ fontSize: "0.78rem", borderColor: "rgba(212,168,67,0.3)", color: "var(--accent-gold)", justifyContent: "flex-start", "&:hover": { borderColor: "var(--accent-gold)", background: "rgba(212,168,67,0.05)" } }}>
-              Set as Default Admin
+        <Can perm="staff.manage">
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+            <Button fullWidth variant="outlined" size="small" startIcon={<EditIcon sx={{ fontSize: 14 }} />} onClick={() => onEdit(member)}
+              sx={{ fontSize: "0.78rem", borderColor: "var(--border)", color: "var(--text-secondary)", justifyContent: "flex-start", "&:hover": { borderColor: "var(--accent-gold-dim)", color: "var(--accent-gold)" } }}>
+              Edit Profile
             </Button>
-          )}
-
-          {canResetMfa && (
-            <Button fullWidth variant="outlined" size="small" startIcon={<LockIcon sx={{ fontSize: 14 }} />} onClick={resetMfa}
-              sx={{ fontSize: "0.78rem", borderColor: "var(--border)", color: "var(--text-secondary)", justifyContent: "flex-start" }}>
-              Reset Two-Step Verification
-            </Button>
-          )}
-          {mfaMsg && <Typography sx={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{mfaMsg}</Typography>}
-
-          {canDelete ? (
-            <Button fullWidth variant="outlined" size="small" startIcon={<DeleteOutlinedIcon sx={{ fontSize: 14 }} />} onClick={() => onDelete(member)}
-              sx={{ fontSize: "0.78rem", borderColor: "rgba(231,76,60,0.3)", color: "#E74C3C", justifyContent: "flex-start", "&:hover": { borderColor: "#E74C3C", background: "rgba(231,76,60,0.05)" } }}>
-              Remove Member
-            </Button>
-          ) : (
-            <Tooltip title={member.is_default_admin ? "Set another admin as default before removing" : "Promote another user to Admin first"}>
-              <Box>
-                <Button fullWidth variant="outlined" size="small" disabled startIcon={<LockIcon sx={{ fontSize: 14 }} />}
-                  sx={{ fontSize: "0.78rem", justifyContent: "flex-start", opacity: 0.45 }}>
-                  {member.is_default_admin ? "Protected Account" : "Cannot Remove Sole Admin"}
-                </Button>
-              </Box>
-            </Tooltip>
-          )}
-        </Box>
+  
+            {canSetDefault && (
+              <Button fullWidth variant="outlined" size="small" startIcon={<StarIcon sx={{ fontSize: 14, color: "var(--accent-gold)" }} />} onClick={() => onSetDefault(member)}
+                sx={{ fontSize: "0.78rem", borderColor: "rgba(212,168,67,0.3)", color: "var(--accent-gold)", justifyContent: "flex-start", "&:hover": { borderColor: "var(--accent-gold)", background: "rgba(212,168,67,0.05)" } }}>
+                Set as Default Admin
+              </Button>
+            )}
+  
+            {canResetMfa && (
+              <Button fullWidth variant="outlined" size="small" startIcon={<LockIcon sx={{ fontSize: 14 }} />} onClick={resetMfa}
+                sx={{ fontSize: "0.78rem", borderColor: "var(--border)", color: "var(--text-secondary)", justifyContent: "flex-start" }}>
+                Reset Two-Step Verification
+              </Button>
+            )}
+            {mfaMsg && <Typography sx={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{mfaMsg}</Typography>}
+  
+            {canDelete ? (
+              <Button fullWidth variant="outlined" size="small" startIcon={<DeleteOutlinedIcon sx={{ fontSize: 14 }} />} onClick={() => onDelete(member)}
+                sx={{ fontSize: "0.78rem", borderColor: "rgba(231,76,60,0.3)", color: "#E74C3C", justifyContent: "flex-start", "&:hover": { borderColor: "#E74C3C", background: "rgba(231,76,60,0.05)" } }}>
+                Remove Member
+              </Button>
+            ) : (
+              <Tooltip title={member.is_default_admin ? "Set another admin as default before removing" : "Promote another user to Admin first"}>
+                <Box>
+                  <Button fullWidth variant="outlined" size="small" disabled startIcon={<LockIcon sx={{ fontSize: 14 }} />}
+                    sx={{ fontSize: "0.78rem", justifyContent: "flex-start", opacity: 0.45 }}>
+                    {member.is_default_admin ? "Protected Account" : "Cannot Remove Sole Admin"}
+                  </Button>
+                </Box>
+              </Tooltip>
+            )}
+          </Box>
+        </Can>
       </Box>
     </Box>
   );
@@ -674,7 +681,7 @@ export default function Staff() {
   const selectedIndex = selected ? filtered.findIndex((s) => s.id === selected.id) : -1;
 
   return (
-    <Layout title="Staff & Lawyers">
+    <Layout title="Staff & Lawyers" requireAny={["staff.view"]}>
       {/* Stats */}
       <Box sx={{ display: "flex", gap: 1.5, mb: 2.5, flexWrap: "wrap" }}>
         <StatCard label="Total Members" value={staffCount.total} Icon={GroupIcon} />
@@ -710,10 +717,12 @@ export default function Staff() {
 
         <Box sx={{ flex: 1 }} />
         <Typography sx={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>{filtered.length} member{filtered.length !== 1 ? "s" : ""}</Typography>
-        <Button variant="contained" size="small" startIcon={<AddIcon sx={{ fontSize: 16 }} />} onClick={openAdd}
-          sx={{ fontSize: "0.8rem", background: "var(--accent-gold)", color: "#000", "&:hover": { background: "var(--accent-gold-dim)" } }}>
-          Add Staff
-        </Button>
+        <Can perm="staff.manage">
+          <Button variant="contained" size="small" startIcon={<AddIcon sx={{ fontSize: 16 }} />} onClick={openAdd}
+            sx={{ fontSize: "0.8rem", background: "var(--accent-gold)", color: "#000", "&:hover": { background: "var(--accent-gold-dim)" } }}>
+            Add Staff
+          </Button>
+        </Can>
       </Box>
 
       {/* Table + Detail Panel */}

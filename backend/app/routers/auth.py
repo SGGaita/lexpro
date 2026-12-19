@@ -8,7 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import mfa as totp
 from app.auth import throttle
-from app.auth.deps import get_session_user, require_role
+from app.auth.deps import get_session_user
+from app.auth.permissions import Perm, permissions_for, require_permission
 from app.auth.jwt import burn_password_check, create_mfa_challenge_token, decode_token, verify_password
 from app.auth.sessions import (
     MFA_COOKIE_NAME, clear_session_cookies, client_ip, issue_session,
@@ -44,6 +45,7 @@ async def _session_payload(db: AsyncSession, user: User, flags: dict) -> dict:
         "user": UserOut.model_validate(user).model_dump(),
         "tenant": TenantOut.model_validate(tenant).model_dump(),
         "mfa_setup_required": flags["mfa_setup_required"],
+        "permissions": sorted(p.value for p in permissions_for(user.role)),
     }
 
 
@@ -255,7 +257,7 @@ async def mfa_disable(body: DisableMFARequest, request: Request, response: Respo
 
 @router.post("/mfa/reset/{user_id}", status_code=204)
 async def mfa_reset_for_user(user_id: str, response: Response,
-                             admin: User = Depends(require_role("Admin")), db: AsyncSession = Depends(get_db)):
+                             admin: User = Depends(require_permission(Perm.STAFF_MANAGE)), db: AsyncSession = Depends(get_db)):
     """Firm admin clears a colleague's second factor (lost phone). Their sessions end and,
     if their role requires it, they must enrol again at next sign-in."""
     target = await db.get(User, user_id)

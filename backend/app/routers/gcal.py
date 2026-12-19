@@ -28,6 +28,7 @@ from pydantic import BaseModel
 from app.database import get_db
 from app.models import GoogleCalendarToken, CalendarEvent, Case, Tenant
 from app.config import settings
+from app.auth.permissions import Perm, require_permission
 from app.auth.deps import get_current_user, get_current_tenant
 
 logger = logging.getLogger(__name__)
@@ -218,7 +219,7 @@ async def delete_event(tenant_id: str, google_event_id: str, db: AsyncSession):
 
 # ─── Endpoints ────────────────────────────────────────────────────────────────
 
-@router.get("/status")
+@router.get("/status", dependencies=[Depends(require_permission(Perm.CALENDAR_VIEW))])
 async def gcal_status(
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
@@ -240,7 +241,7 @@ async def gcal_status(
     }
 
 
-@router.get("/auth-url")
+@router.get("/auth-url", dependencies=[Depends(require_permission(Perm.SETTINGS_MANAGE))])
 async def gcal_auth_url(
     tenant: Tenant = Depends(get_current_tenant),
     _user=Depends(get_current_user),
@@ -313,7 +314,7 @@ async def gcal_oauth_callback(
     return RedirectResponse(f"{settings.APP_BASE_URL}/settings?gcal=connected")
 
 
-@router.delete("/disconnect", status_code=204)
+@router.delete("/disconnect", status_code=204, dependencies=[Depends(require_permission(Perm.SETTINGS_MANAGE))])
 async def gcal_disconnect(
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
@@ -331,7 +332,7 @@ async def gcal_disconnect(
         await db.commit()
 
 
-@router.get("/events")
+@router.get("/events", dependencies=[Depends(require_permission(Perm.CALENDAR_VIEW))])
 async def gcal_external_events(
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
@@ -383,7 +384,7 @@ async def gcal_external_events(
         return []
 
 
-@router.post("/sync")
+@router.post("/sync", dependencies=[Depends(require_permission(Perm.CALENDAR_EDIT))])
 async def gcal_sync(
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),

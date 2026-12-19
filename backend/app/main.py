@@ -22,6 +22,10 @@ async def lifespan(app: FastAPI):
     # Create all tables on startup (safe — skips existing tables)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        # Enum values added after the first deploy. create_all doesn't alter existing
+        # types; Alembic (#4) will own this. IF NOT EXISTS keeps it idempotent.
+        for label in ("accounts", "compliance"):
+            await conn.exec_driver_sql(f"ALTER TYPE userrole ADD VALUE IF NOT EXISTS '{label}'")
     yield
 
 

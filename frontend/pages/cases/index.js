@@ -24,6 +24,7 @@ import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import EventIcon from "@mui/icons-material/Event";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 
+import Can from "../../components/Can";
 // Constants
 const CASE_TYPES = [
   "Civil Litigation", "Criminal Defense", "Commercial Dispute",
@@ -544,7 +545,7 @@ function EmptyState({ filtered, onNew }) {
       </Box>
       <Typography sx={{ fontFamily: "'Cormorant Garamond', serif", fontSize: "1.3rem", fontWeight: 700, mb: 0.5 }}>{filtered ? "No cases match" : "No cases yet"}</Typography>
       <Typography sx={{ fontSize: "0.8rem", color: "var(--text-muted)", mb: 3 }}>{filtered ? "Try a different search or filter." : "Open your first case to get started."}</Typography>
-      {!filtered && <Button variant="contained" startIcon={<AddIcon />} onClick={onNew} sx={{ textTransform: "none", fontWeight: 600 }}>Open First Case</Button>}
+      {!filtered && <Can perm="cases.create"><Button variant="contained" startIcon={<AddIcon />} onClick={onNew} sx={{ textTransform: "none", fontWeight: 600 }}>Open First Case</Button></Can>}
     </Box>
   );
 }
@@ -596,7 +597,7 @@ export default function Cases() {
   const handleDeleted  = () => refreshAll();
 
   return (
-    <Layout title="Cases">
+    <Layout title="Cases" requireAny={["cases.view"]}>
 
       {/* Stats */}
       <Box sx={{ display: "flex", gap: 1.5, mb: 2.5, flexWrap: "wrap" }}>
@@ -651,10 +652,12 @@ export default function Cases() {
         </Box>
 
         <Box sx={{ flex: 1 }} />
-        <Button variant="contained" size="small" startIcon={<AddIcon sx={{ fontSize: 16 }} />} onClick={openCreate}
-          sx={{ fontSize: "0.76rem", textTransform: "none", fontWeight: 600, px: 2 }}>
-          New Case
-        </Button>
+        <Can perm="cases.create">
+          <Button variant="contained" size="small" startIcon={<AddIcon sx={{ fontSize: 16 }} />} onClick={openCreate}
+            sx={{ fontSize: "0.76rem", textTransform: "none", fontWeight: 600, px: 2 }}>
+            New Case
+          </Button>
+        </Can>
       </Box>
 
       {/* Table */}
@@ -730,8 +733,12 @@ export default function Cases() {
                         </TableCell>
                         <TableCell align="right" onClick={(e) => e.stopPropagation()} sx={{ pr: 1 }}>
                           <Box sx={{ display: "flex", gap: 0.25, justifyContent: "flex-end" }}>
-                            <Tooltip title="Edit"><IconButton size="small" onClick={() => openEdit(c)}><EditIcon sx={{ fontSize: 14, color: "var(--text-muted)" }} /></IconButton></Tooltip>
-                            <Tooltip title="Delete"><IconButton size="small" onClick={() => setDeleteTarget(c)}><DeleteOutlinedIcon sx={{ fontSize: 14, color: "var(--text-muted)" }} /></IconButton></Tooltip>
+                            <Can perm="cases.edit">
+                              <Tooltip title="Edit"><IconButton size="small" onClick={() => openEdit(c)}><EditIcon sx={{ fontSize: 14, color: "var(--text-muted)" }} /></IconButton></Tooltip>
+                            </Can>
+                            <Can perm="cases.delete">
+                              <Tooltip title="Delete"><IconButton size="small" onClick={() => setDeleteTarget(c)}><DeleteOutlinedIcon sx={{ fontSize: 14, color: "var(--text-muted)" }} /></IconButton></Tooltip>
+                            </Can>
                           </Box>
                         </TableCell>
                       </TableRow>

@@ -45,6 +45,8 @@ class UserRole(str, enum.Enum):
     associate = "Associate"
     junior_associate = "Junior Associate"
     paralegal = "Paralegal"
+    accounts = "Accounts"
+    compliance = "Compliance"
 
 class CaseStatus(str, enum.Enum):
     active = "Active"

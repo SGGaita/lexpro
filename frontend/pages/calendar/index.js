@@ -27,6 +27,8 @@ import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import PersonOutlineIcon from "@mui/icons-material/Person";
 import { useRouter } from "next/router";
 
+import Can from "../../components/Can";
+import { useApp } from "../../context/AppContext";
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const EVENT_TYPES = ["Court Hearing", "Pre-Trial Conference", "Deadline", "Regulatory Meeting", "Client Meeting", "Case Hearing"];
@@ -535,12 +537,14 @@ function EventPopover({ event, anchorEl, onClose, onEdit, onDelete }) {
           </>
         ) : (
           <>
-            {navBtn("Edit Event", <EditIcon sx={{ fontSize: 14 }} />, () => onEdit(event))}
-            <Button fullWidth size="small" startIcon={<DeleteOutlinedIcon sx={{ fontSize: 14 }} />}
-              onClick={() => { onClose(); onDelete(event); }}
-              sx={{ justifyContent: "flex-start", fontSize: "0.78rem", textTransform: "none", borderRadius: "8px", px: 1.25, py: 0.7, color: "#E74C3C", border: "1px solid transparent", "&:hover": { background: "rgba(231,76,60,0.08)", borderColor: "rgba(231,76,60,0.2)" } }}>
-              Delete Event
-            </Button>
+            <Can perm="calendar.edit">{navBtn("Edit Event", <EditIcon sx={{ fontSize: 14 }} />, () => onEdit(event))}</Can>
+            <Can perm="calendar.edit">
+              <Button fullWidth size="small" startIcon={<DeleteOutlinedIcon sx={{ fontSize: 14 }} />}
+                onClick={() => { onClose(); onDelete(event); }}
+                sx={{ justifyContent: "flex-start", fontSize: "0.78rem", textTransform: "none", borderRadius: "8px", px: 1.25, py: 0.7, color: "#E74C3C", border: "1px solid transparent", "&:hover": { background: "rgba(231,76,60,0.08)", borderColor: "rgba(231,76,60,0.2)" } }}>
+                Delete Event
+              </Button>
+            </Can>
           </>
         )}
       </Box>
@@ -647,8 +651,12 @@ function EventCard({ event, onEdit, onDelete, compact = false }) {
             {event.lawyer_name ? <><span>Lawyer: </span>{event.lawyer_name}</> : <span>No lawyer assigned</span>}
           </Typography>
           <Box sx={{ display: "flex", gap: 0.25 }}>
-            <Tooltip title="Edit"><IconButton size="small" onClick={() => onEdit(event)} sx={{ color: "var(--text-muted)", "&:hover": { color: "var(--accent-gold)" } }}><EditIcon sx={{ fontSize: 14 }} /></IconButton></Tooltip>
-            <Tooltip title="Delete"><IconButton size="small" onClick={() => onDelete(event)} sx={{ color: "var(--text-muted)", "&:hover": { color: "#E74C3C" } }}><DeleteOutlinedIcon sx={{ fontSize: 14 }} /></IconButton></Tooltip>
+            <Can perm="calendar.edit">
+              <Tooltip title="Edit"><IconButton size="small" onClick={() => onEdit(event)} sx={{ color: "var(--text-muted)", "&:hover": { color: "var(--accent-gold)" } }}><EditIcon sx={{ fontSize: 14 }} /></IconButton></Tooltip>
+            </Can>
+            <Can perm="calendar.edit">
+              <Tooltip title="Delete"><IconButton size="small" onClick={() => onDelete(event)} sx={{ color: "var(--text-muted)", "&:hover": { color: "#E74C3C" } }}><DeleteOutlinedIcon sx={{ fontSize: 14 }} /></IconButton></Tooltip>
+            </Can>
           </Box>
         </Box>
       )}
@@ -784,10 +792,12 @@ function DayPanel({ day, events, onEdit, onDelete, onAdd }) {
       <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 0.5 }}>
         <Typography sx={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--text-primary)" }}>{title}</Typography>
         {day && (
-          <Button size="small" startIcon={<AddIcon sx={{ fontSize: 13 }} />} onClick={onAdd}
-            sx={{ fontSize: "0.72rem", color: "var(--accent-gold)", p: 0, minWidth: 0, "&:hover": { background: "transparent" } }}>
-            Add
-          </Button>
+          <Can perm="calendar.edit">
+            <Button size="small" startIcon={<AddIcon sx={{ fontSize: 13 }} />} onClick={onAdd}
+              sx={{ fontSize: "0.72rem", color: "var(--accent-gold)", p: 0, minWidth: 0, "&:hover": { background: "transparent" } }}>
+              Add
+            </Button>
+          </Can>
         )}
       </Box>
 
@@ -795,7 +805,7 @@ function DayPanel({ day, events, onEdit, onDelete, onAdd }) {
         <Box sx={{ textAlign: "center", py: 4, color: "var(--text-muted)" }}>
           <CalendarTodayIcon sx={{ fontSize: 28, opacity: 0.2, mb: 1 }} />
           <Typography sx={{ fontSize: "0.78rem" }}>{day ? "No events this day" : "No upcoming events"}</Typography>
-          {day && <Button size="small" onClick={onAdd} sx={{ mt: 1, fontSize: "0.75rem", color: "var(--accent-gold)" }}>Add event</Button>}
+          {day && <Can perm="calendar.edit"><Button size="small" onClick={onAdd} sx={{ mt: 1, fontSize: "0.75rem", color: "var(--accent-gold)" }}>Add event</Button></Can>}
         </Box>
       ) : (
         dayEvents.map((e) => (
@@ -830,6 +840,7 @@ function caseToEvent(c) {
 }
 
 export default function CalendarPage() {
+  const { can } = useApp();
   const [events, setEvents] = useState([]);          // calendar events only
   const [caseEvents, setCaseEvents] = useState([]);  // synthetic from cases
   const [googleEvents, setGoogleEvents] = useState([]); // external from Google
@@ -909,12 +920,14 @@ export default function CalendarPage() {
   };
 
   const openAdd = (day = null) => {
+    if (!can("calendar.edit")) return;  // clicking a day only adds events for roles that may
     setEditTarget(null);
     setDefaultDate(day || selectedDay || new Date());
     setFormOpen(true);
   };
 
   const openEdit = (event) => {
+    if (!can("calendar.edit")) return;
     setEditTarget(event);
     setDefaultDate(null);
     setFormOpen(true);
@@ -938,7 +951,7 @@ export default function CalendarPage() {
   const goToday  = () => { setViewDate(new Date()); setSelectedDay(new Date()); };
 
   return (
-    <Layout title="Court Calendar">
+    <Layout title="Court Calendar" requireAny={["calendar.view"]}>
       {/* Sync message */}
       {syncMsg && (
         <Alert severity={syncMsg.type} sx={{ mb: 2, fontSize: "0.8rem", borderRadius: "10px" }} onClose={() => setSyncMsg(null)}>
@@ -1014,13 +1027,15 @@ export default function CalendarPage() {
 
         {/* Google Calendar sync */}
         {gcalConnected ? (
-          <Tooltip title="Push all events to Google Calendar">
-            <Button size="small" onClick={handleSync} disabled={syncing}
-              startIcon={syncing ? <CircularProgress size={13} color="inherit" /> : <SyncIcon sx={{ fontSize: 15 }} />}
-              sx={{ fontSize: "0.75rem", border: "1px solid rgba(66,133,244,0.4)", color: "#4285F4", borderRadius: "8px", "&:hover": { background: "rgba(66,133,244,0.08)", borderColor: "#4285F4" } }}>
-              {syncing ? "Syncing…" : "Sync Google"}
-            </Button>
-          </Tooltip>
+          <Can perm="calendar.edit">
+            <Tooltip title="Push all events to Google Calendar">
+              <Button size="small" onClick={handleSync} disabled={syncing}
+                startIcon={syncing ? <CircularProgress size={13} color="inherit" /> : <SyncIcon sx={{ fontSize: 15 }} />}
+                sx={{ fontSize: "0.75rem", border: "1px solid rgba(66,133,244,0.4)", color: "#4285F4", borderRadius: "8px", "&:hover": { background: "rgba(66,133,244,0.08)", borderColor: "#4285F4" } }}>
+                {syncing ? "Syncing…" : "Sync Google"}
+              </Button>
+            </Tooltip>
+          </Can>
         ) : (
           <Tooltip title="Connect Google Calendar in Settings">
             <Button size="small" onClick={() => router.push("/settings")}
@@ -1030,10 +1045,12 @@ export default function CalendarPage() {
           </Tooltip>
         )}
 
-        <Button variant="contained" size="small" startIcon={<AddIcon sx={{ fontSize: 16 }} />} onClick={() => openAdd()}
-          sx={{ fontSize: "0.8rem", background: "var(--accent-gold)", color: "#000", "&:hover": { background: "var(--accent-gold-dim)" } }}>
-          Add Event
-        </Button>
+        <Can perm="calendar.edit">
+          <Button variant="contained" size="small" startIcon={<AddIcon sx={{ fontSize: 16 }} />} onClick={() => openAdd()}
+            sx={{ fontSize: "0.8rem", background: "var(--accent-gold)", color: "#000", "&:hover": { background: "var(--accent-gold-dim)" } }}>
+            Add Event
+          </Button>
+        </Can>
       </Box>
 
       {/* Content */}

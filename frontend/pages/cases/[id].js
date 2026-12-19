@@ -32,6 +32,7 @@ import ImageIcon from "@mui/icons-material/Image";
 import ArticleIcon from "@mui/icons-material/Article";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 
+import Can from "../../components/Can";
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const CASE_TYPES = [
@@ -149,39 +150,43 @@ function CaseDocuments({ caseId, docs, onRefresh }) {
           sx={{ fontSize: "0.82rem", flex: 1 }}>
           {DOC_TYPES.map((t) => <MenuItem key={t} value={t} sx={{ fontSize: "0.82rem" }}>{t}</MenuItem>)}
         </Select>
-        <Button size="small" variant="outlined" startIcon={<UploadFileIcon sx={{ fontSize: 15 }} />}
-          onClick={() => fileInputRef.current?.click()} disabled={uploading}
-          sx={{ textTransform: "none", fontSize: "0.8rem", borderColor: "var(--border)", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
-          Choose File
-        </Button>
+        <Can perm="documents.upload">
+          <Button size="small" variant="outlined" startIcon={<UploadFileIcon sx={{ fontSize: 15 }} />}
+            onClick={() => fileInputRef.current?.click()} disabled={uploading}
+            sx={{ textTransform: "none", fontSize: "0.8rem", borderColor: "var(--border)", color: "var(--text-secondary)", whiteSpace: "nowrap" }}>
+            Choose File
+          </Button>
+        </Can>
         <input ref={fileInputRef} type="file" multiple hidden onChange={(e) => handleFiles(e.target.files)} />
       </Box>
 
-      <Box
-        onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={(e) => { e.preventDefault(); setDragOver(false); handleFiles(e.dataTransfer.files); }}
-        onClick={() => !uploading && fileInputRef.current?.click()}
-        sx={{
-          border: `2px dashed ${dragOver ? "var(--accent-gold)" : "var(--border)"}`,
-          borderRadius: "12px", p: 3, textAlign: "center", cursor: "pointer",
-          background: dragOver ? "rgba(212,168,67,0.04)" : "var(--bg-elevated)",
-          transition: "all 0.15s", mb: 2,
-          "&:hover": { borderColor: "var(--accent-gold)", background: "rgba(212,168,67,0.03)" },
-        }}>
-        {uploading ? (
-          <Box>
-            <LinearProgress sx={{ mb: 1.5, borderRadius: 4 }} />
-            <Typography sx={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Uploading…</Typography>
-          </Box>
-        ) : (
-          <>
-            <UploadFileIcon sx={{ fontSize: 28, color: "var(--text-muted)", mb: 1 }} />
-            <Typography sx={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>Drop files here or click to browse</Typography>
-            <Typography sx={{ fontSize: "0.7rem", color: "var(--text-muted)", mt: 0.4 }}>PDF, DOCX, XLSX, images — any format</Typography>
-          </>
-        )}
-      </Box>
+      <Can perm="documents.upload">
+        <Box
+          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => { e.preventDefault(); setDragOver(false); handleFiles(e.dataTransfer.files); }}
+          onClick={() => !uploading && fileInputRef.current?.click()}
+          sx={{
+            border: `2px dashed ${dragOver ? "var(--accent-gold)" : "var(--border)"}`,
+            borderRadius: "12px", p: 3, textAlign: "center", cursor: "pointer",
+            background: dragOver ? "rgba(212,168,67,0.04)" : "var(--bg-elevated)",
+            transition: "all 0.15s", mb: 2,
+            "&:hover": { borderColor: "var(--accent-gold)", background: "rgba(212,168,67,0.03)" },
+          }}>
+          {uploading ? (
+            <Box>
+              <LinearProgress sx={{ mb: 1.5, borderRadius: 4 }} />
+              <Typography sx={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Uploading…</Typography>
+            </Box>
+          ) : (
+            <>
+              <UploadFileIcon sx={{ fontSize: 28, color: "var(--text-muted)", mb: 1 }} />
+              <Typography sx={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>Drop files here or click to browse</Typography>
+              <Typography sx={{ fontSize: "0.7rem", color: "var(--text-muted)", mt: 0.4 }}>PDF, DOCX, XLSX, images — any format</Typography>
+            </>
+          )}
+        </Box>
+      </Can>
 
       {uploadErr && (
         <Alert severity="error" onClose={() => setUploadErr(null)} sx={{ mb: 2, fontSize: "0.8rem" }}>{uploadErr}</Alert>
@@ -221,14 +226,16 @@ function CaseDocuments({ caseId, docs, onRefresh }) {
                       <DownloadIcon sx={{ fontSize: 16, color: "var(--text-muted)" }} />
                     </IconButton>
                   </Tooltip>
-                  <Tooltip title="Delete">
-                    <IconButton size="small" onClick={() => handleDelete(doc)} disabled={deleting === doc.id}>
-                      {deleting === doc.id
-                        ? <CircularProgress size={14} />
-                        : <DeleteOutlinedIcon sx={{ fontSize: 16, color: "var(--text-muted)" }} />
-                      }
-                    </IconButton>
-                  </Tooltip>
+                  <Can perm="documents.delete">
+                    <Tooltip title="Delete">
+                      <IconButton size="small" onClick={() => handleDelete(doc)} disabled={deleting === doc.id}>
+                        {deleting === doc.id
+                          ? <CircularProgress size={14} />
+                          : <DeleteOutlinedIcon sx={{ fontSize: 16, color: "var(--text-muted)" }} />
+                        }
+                      </IconButton>
+                    </Tooltip>
+                  </Can>
                 </Box>
               </Box>
             );
@@ -508,16 +515,20 @@ export default function CaseDetail() {
           Cases
         </Button>
         <Box sx={{ display: "flex", gap: 1 }}>
-          <Button size="small" variant="outlined" startIcon={<EditIcon sx={{ fontSize: 14 }} />}
-            onClick={() => setEditOpen(true)}
-            sx={{ textTransform: "none", fontSize: "0.8rem", borderColor: "var(--border)", color: "var(--text-secondary)" }}>
-            Edit
-          </Button>
-          <Button size="small" startIcon={<DeleteOutlinedIcon sx={{ fontSize: 14 }} />}
-            onClick={() => setDeleteOpen(true)}
-            sx={{ textTransform: "none", fontSize: "0.8rem", color: "#E74C3C", "&:hover": { background: "rgba(231,76,60,0.08)" } }}>
-            Delete
-          </Button>
+          <Can perm="cases.edit">
+            <Button size="small" variant="outlined" startIcon={<EditIcon sx={{ fontSize: 14 }} />}
+              onClick={() => setEditOpen(true)}
+              sx={{ textTransform: "none", fontSize: "0.8rem", borderColor: "var(--border)", color: "var(--text-secondary)" }}>
+              Edit
+            </Button>
+          </Can>
+          <Can perm="cases.delete">
+            <Button size="small" startIcon={<DeleteOutlinedIcon sx={{ fontSize: 14 }} />}
+              onClick={() => setDeleteOpen(true)}
+              sx={{ textTransform: "none", fontSize: "0.8rem", color: "#E74C3C", "&:hover": { background: "rgba(231,76,60,0.08)" } }}>
+              Delete
+            </Button>
+          </Can>
         </Box>
       </Box>
 
