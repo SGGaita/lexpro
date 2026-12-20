@@ -144,7 +144,7 @@ def two_firms(ctx):
     ids["case"] = c.post("/api/v1/cases", json={"title": "Beta Secret Matter", "client_id": ids["client"]},
                          headers=CSRF).json()["id"]
     ids["invoice"] = c.post("/api/v1/billing", json={"number": "BETA-1", "client_id": ids["client"],
-                                                     "items": [{"hours": 1, "rate": 100}]}, headers=CSRF).json()["id"]
+                                                     "items": [{"description": "Work", "hours": 1, "rate": 100}]}, headers=CSRF).json()["id"]
     ids["document"] = c.post("/api/v1/documents", json={"name": "beta-secret.pdf", "case_id": ids["case"]},
                              headers=CSRF).json()["id"]
     ids["event"] = c.post("/api/v1/calendar", json={"title": "Beta hearing", "date": "2027-04-01T09:00:00"},

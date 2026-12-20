@@ -17,7 +17,10 @@ WRITE_ROUTES = [
     ("delete", f"/api/v1/cases/{X}", None, "cases.delete"),
     ("post", "/api/v1/cases/conflict-check", {"name": "A"}, "conflicts.check"),
     ("post", "/api/v1/billing", {"amount": 1}, "billing.create"),
-    ("put", f"/api/v1/billing/{X}", {"paid": 1}, "billing.edit"),
+    ("put", f"/api/v1/billing/{X}", {"notes": "x"}, "billing.edit"),
+    ("post", f"/api/v1/billing/{X}/void", {"reason": "duplicate"}, "billing.edit"),
+    ("post", f"/api/v1/billing/{X}/payments", {"amount": 1, "method": "Cash"}, "billing.edit"),
+    ("delete", f"/api/v1/billing/{X}/payments/{X}", None, "billing.edit"),
     ("post", "/api/v1/documents", {"name": "A"}, "documents.upload"),
     ("post", "/api/v1/documents/upload", None, "documents.upload"),
     ("delete", f"/api/v1/documents/{X}", None, "documents.delete"),
@@ -59,7 +62,7 @@ def test_every_write_route_is_covered(ctx):
             if any(path.startswith(p) for p in public):
                 continue
             concrete = path.replace("{client_id}", X).replace("{case_id}", X).replace("{invoice_id}", X) \
-                .replace("{doc_id}", X).replace("{event_id}", X).replace("{user_id}", X).replace("{entry_id}", X)
+                .replace("{doc_id}", X).replace("{payment_id}", X).replace("{event_id}", X).replace("{user_id}", X).replace("{entry_id}", X)
             if (method.lower(), concrete) not in declared:
                 missing.append(f"{method} {path}")
     assert not missing, f"Write routes without a permission test: {missing}"
@@ -99,7 +102,8 @@ def test_paralegal_limits(ctx):
     cid = r.json()["id"]
     assert c.delete(f"/api/v1/clients/{cid}", headers=CSRF).status_code == 403
     assert c.get("/api/v1/billing").status_code == 403
-    assert c.put(f"/api/v1/billing/{X}", json={"paid": 1}, headers=CSRF).status_code == 403
+    assert c.put(f"/api/v1/billing/{X}", json={"notes": "x"}, headers=CSRF).status_code == 403
+    assert c.post(f"/api/v1/billing/{X}/payments", json={"amount": 1, "method": "Cash"}, headers=CSRF).status_code == 403
     assert c.put("/api/v1/settings/profile", json={"name": "Hacked"}, headers=CSRF).status_code == 403
     stats = c.get("/api/v1/dashboard/stats").json()
     assert stats["total_revenue"] == 0 and stats["total_billed"] == 0

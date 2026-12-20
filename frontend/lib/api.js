@@ -158,14 +158,27 @@ const api = {
     delete: (id)       => request("DELETE", `/cases/${id}`),
   },
 
-  // Billing
+  // Billing (fee notes, payments, void, PDF)
   billing: {
     list: (params = {}) => {
       const q = new URLSearchParams({ limit: LIST_LIMIT, ...params }).toString();
       return request("GET", `/billing${q ? "?" + q : ""}`);
     },
+    page: (params = {}) => requestPage(`/billing?${new URLSearchParams(clean(params))}`),
+    summary: () => request("GET", "/billing/summary"),
+    get: (id) => request("GET", `/billing/${id}`),
     create: (data) => request("POST", "/billing", data),
     update: (id, data) => request("PUT", `/billing/${id}`, data),
+    void: (id, reason) => request("POST", `/billing/${id}/void`, { reason }),
+    pay: (id, data) => request("POST", `/billing/${id}/payments`, data),
+    removePayment: (id, paymentId) => request("DELETE", `/billing/${id}/payments/${paymentId}`),
+    openPdf: async (id) => {
+      const res = await send(`/billing/${id}/pdf`);
+      if (!res.ok) throw new ApiError("Couldn't create the PDF", res.status);
+      const url = URL.createObjectURL(await res.blob());
+      window.open(url, "_blank", "noopener");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    },
   },
 
   // Documents

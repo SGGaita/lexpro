@@ -26,11 +26,11 @@ async def get_stats(
     total_clients = await db.scalar(select(func.count(Client.id)).where(Client.tenant_id == tid))
     total_staff = await db.scalar(select(func.count(User.id)).where(User.tenant_id == tid, User.is_active == True))
 
-    pending_inv = await db.scalar(select(func.count(Invoice.id)).where(Invoice.tenant_id == tid, Invoice.status.in_([InvoiceStatus.pending, InvoiceStatus.overdue, InvoiceStatus.partial])))
-    overdue_inv = await db.scalar(select(func.count(Invoice.id)).where(Invoice.tenant_id == tid, Invoice.status == InvoiceStatus.overdue))
+    pending_inv = await db.scalar(select(func.count(Invoice.id)).where(Invoice.tenant_id == tid, Invoice.voided_at.is_(None), Invoice.status.in_([InvoiceStatus.pending, InvoiceStatus.overdue, InvoiceStatus.partial])))
+    overdue_inv = await db.scalar(select(func.count(Invoice.id)).where(Invoice.tenant_id == tid, Invoice.voided_at.is_(None), Invoice.status == InvoiceStatus.overdue))
 
-    total_billed = await db.scalar(select(func.coalesce(func.sum(Invoice.amount), 0)).where(Invoice.tenant_id == tid)) or 0
-    total_revenue = await db.scalar(select(func.coalesce(func.sum(Invoice.paid), 0)).where(Invoice.tenant_id == tid)) or 0
+    total_billed = await db.scalar(select(func.coalesce(func.sum(Invoice.amount), 0)).where(Invoice.tenant_id == tid, Invoice.voided_at.is_(None))) or 0
+    total_revenue = await db.scalar(select(func.coalesce(func.sum(Invoice.paid), 0)).where(Invoice.tenant_id == tid, Invoice.voided_at.is_(None))) or 0
 
     unbilled_hours = await db.scalar(
         select(func.coalesce(func.sum(TimeEntry.hours), 0)).where(

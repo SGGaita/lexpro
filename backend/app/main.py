@@ -8,7 +8,6 @@ import app.models  # noqa: F401 — registers all model metadata
 from app.config import settings
 from app.migrate import run_migrations
 from app.routers import (
-    billing_router,
     calendar_router,
     cases_router,
     clients_router,
@@ -19,6 +18,7 @@ from app.routers import (
 from app.routers.admin import router as admin_router
 from app.routers.audit import router as audit_router
 from app.routers.auth import router as auth_router
+from app.routers.billing import router as billing_router
 from app.routers.dashboard import router as dashboard_router
 from app.routers.gcal import router as gcal_router
 from app.routers.kyc import router as kyc_router

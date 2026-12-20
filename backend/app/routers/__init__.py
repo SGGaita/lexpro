@@ -4,7 +4,6 @@ Each router is a separate APIRouter and registered individually in main.py.
 """
 
 from datetime import datetime
-from decimal import Decimal
 from pathlib import Path
 from typing import List, Optional
 
@@ -28,8 +27,6 @@ from app.models import (
     Document,
     DocumentType,
     Invoice,
-    InvoiceItem,
-    InvoiceStatus,
     StorageConfig,
     Tenant,
     TimeEntry,
@@ -51,9 +48,6 @@ from app.schemas import (
     EventCreate,
     EventOut,
     EventUpdate,
-    InvoiceCreate,
-    InvoiceOut,
-    InvoiceUpdate,
     TimeEntryCreate,
     TimeEntryOut,
     TimeEntryUpdate,
@@ -88,7 +82,8 @@ async def list_clients(
     case_counts = (select(Case.client_id, func.count(Case.id).label("n"))
                    .where(Case.tenant_id == tenant.id).group_by(Case.client_id).subquery())
     billed = (select(Invoice.client_id, func.sum(Invoice.amount).label("total"))
-              .where(Invoice.tenant_id == tenant.id).group_by(Invoice.client_id).subquery())
+              .where(Invoice.tenant_id == tenant.id, Invoice.voided_at.is_(None))
+              .group_by(Invoice.client_id).subquery())
     q = (select(Client, func.coalesce(case_counts.c.n, 0), func.coalesce(billed.c.total, 0))
          .outerjoin(case_counts, case_counts.c.client_id == Client.id)
          .outerjoin(billed, billed.c.client_id == Client.id)
@@ -131,7 +126,7 @@ async def get_client(
     if not client:
         raise not_found("Client")
     case_count   = await db.scalar(select(func.count(Case.id)).where(Case.client_id == client.id))
-    total_billed = await db.scalar(select(func.coalesce(func.sum(Invoice.amount), 0)).where(Invoice.client_id == client.id)) or 0
+    total_billed = await db.scalar(select(func.coalesce(func.sum(Invoice.amount), 0)).where(Invoice.client_id == client.id, Invoice.voided_at.is_(None))) or 0
     d = ClientOut.model_validate(client)
     d.case_count   = case_count or 0
     d.total_billed = total_billed
@@ -272,95 +267,6 @@ async def delete_case(
     if not case:
         raise not_found("Case")
     await db.delete(case)
-
-
-# ─── Billing / Invoices ───────────────────────────────────────────────────────
-
-billing_router = APIRouter(prefix="/billing", tags=["Billing"])
-
-async def _enrich_invoice(inv: Invoice, db: AsyncSession) -> InvoiceOut:
-    from sqlalchemy.orm import selectinload
-    result = await db.execute(
-        select(Invoice).where(Invoice.id == inv.id).options(selectinload(Invoice.items))
-    )
-    inv = result.scalar_one()
-    d = InvoiceOut.model_validate(inv)
-    if inv.client_id:
-        r = await db.execute(select(Client.name).where(Client.id == inv.client_id))
-        d.client_name = r.scalar_one_or_none()
-    return d
-
-@billing_router.get("", response_model=List[InvoiceOut], dependencies=[Depends(require_permission(Perm.BILLING_VIEW))])
-async def list_invoices(
-    response: Response,
-    status: Optional[InvoiceStatus] = None,
-    client_id: Optional[str] = None,
-    page: Page = Depends(page_params),
-    tenant: Tenant = Depends(get_current_tenant),
-    db: AsyncSession = Depends(get_db),
-):
-    from sqlalchemy.orm import selectinload
-    q = (select(Invoice, Client.name)
-         .outerjoin(Client, Client.id == Invoice.client_id)
-         .where(Invoice.tenant_id == tenant.id)
-         .options(selectinload(Invoice.items)))  # one extra query for all items on the page
-    if status:
-        q = q.where(Invoice.status == status)
-    if client_id:
-        q = q.where(Invoice.client_id == client_id)
-    rows = await paginate(db, q.order_by(Invoice.issued.desc(), Invoice.id), page, response)
-    out = []
-    for inv, client_name in rows:
-        d = InvoiceOut.model_validate(inv)
-        d.client_name = client_name
-        out.append(d)
-    return out
-
-@billing_router.post("", response_model=InvoiceOut, status_code=201, dependencies=[Depends(require_permission(Perm.BILLING_CREATE))])
-async def create_invoice(
-    body: InvoiceCreate,
-    tenant: Tenant = Depends(get_current_tenant),
-    db: AsyncSession = Depends(get_db),
-):
-    await check_references(db, tenant.id, {"client_id": body.client_id})
-    for item in body.items:
-        await check_references(db, tenant.id, {"case_id": item.case_id})
-    items_data = body.model_dump(exclude={"items"})
-    invoice = Invoice(tenant_id=tenant.id, **items_data)
-    total = Decimal("0.00")
-    for item_data in body.items:
-        amount = line_amount(item_data.hours, item_data.rate)
-        total += amount
-        item = InvoiceItem(amount=amount, **item_data.model_dump())
-        invoice.items.append(item)
-    invoice.amount = total
-    db.add(invoice)
-    await db.flush()
-    await db.refresh(invoice)
-    return await _enrich_invoice(invoice, db)
-
-@billing_router.put("/{invoice_id}", response_model=InvoiceOut, dependencies=[Depends(require_permission(Perm.BILLING_EDIT))])
-async def update_invoice(
-    invoice_id: str,
-    body: InvoiceUpdate,
-    tenant: Tenant = Depends(get_current_tenant),
-    db: AsyncSession = Depends(get_db),
-):
-    result = await db.execute(select(Invoice).where(Invoice.id == invoice_id, Invoice.tenant_id == tenant.id))
-    invoice = result.scalar_one_or_none()
-    if not invoice:
-        raise not_found("Invoice")
-    for k, v in body.model_dump(exclude_none=True).items():
-        setattr(invoice, k, v)
-    # Auto-update status based on paid amount
-    if body.paid is not None:
-        if invoice.paid >= invoice.amount:
-            invoice.status = InvoiceStatus.paid
-        elif invoice.paid > 0:
-            invoice.status = InvoiceStatus.partial
-    await db.flush()
-    await db.refresh(invoice)
-    return await _enrich_invoice(invoice, db)
 
 
 # ─── Documents ────────────────────────────────────────────────────────────────

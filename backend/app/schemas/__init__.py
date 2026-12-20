@@ -1,10 +1,10 @@
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Annotated, List, Optional
+from typing import Annotated, List, Literal, Optional
 
-from pydantic import BaseModel, BeforeValidator, PlainSerializer, computed_field, field_validator
+from pydantic import BaseModel, BeforeValidator, Field, PlainSerializer, computed_field, field_validator
 
-from app.models import CasePriority, CaseStatus, DocumentType, EventType, InvoiceStatus
+from app.models import CasePriority, CaseStatus, DocumentType, EventType
 
 CENT = Decimal("0.01")
 
@@ -285,24 +285,48 @@ class InvoiceItemOut(BaseModel):
     id: str
     case_id: Optional[str]
     description: Optional[str]
-    hours: float
+    hours: float            # hours, or quantity for disbursements
     rate: Money
     amount: Money
     model_config = {"from_attributes": True}
+
+
+PAYMENT_METHODS = ("M-Pesa", "Bank transfer", "Cheque", "Cash", "Card", "Other")
+PaymentMethod = Literal["M-Pesa", "Bank transfer", "Cheque", "Cash", "Card", "Other"]
+
+
+class PaymentOut(BaseModel):
+    id: str
+    amount: Money
+    method: str
+    reference: Optional[str]
+    paid_on: datetime
+    notes: Optional[str]
+    recorded_by_id: Optional[str]
+    recorded_by: Optional[str] = None
+    created_at: datetime
+    model_config = {"from_attributes": True}
+
 
 class InvoiceOut(BaseModel):
     id: str
     tenant_id: str
     client_id: Optional[str]
     number: str
+    subtotal: Money
+    vat_rate: Money
+    vat_amount: Money
     amount: Money
     paid: Money
     status: str
     issued: datetime
     due: Optional[datetime]
     notes: Optional[str]
+    voided_at: Optional[datetime] = None
+    void_reason: Optional[str] = None
     client_name: Optional[str] = None
     items: List[InvoiceItemOut] = []
+    payments: List[PaymentOut] = []
 
     model_config = {"from_attributes": True}
 
@@ -311,25 +335,67 @@ class InvoiceOut(BaseModel):
     def extract_status(cls, v):
         return v.value if hasattr(v, "value") else v
 
+    @computed_field
+    @property
+    def balance(self) -> Money:
+        return Decimal("0.00") if self.voided_at else self.amount - self.paid
+
+    @property
+    def is_void(self) -> bool:
+        return self.voided_at is not None
+
 
 class InvoiceItemCreate(BaseModel):
     case_id: Optional[str] = None
-    description: Optional[str] = None
-    hours: float = 0.0
-    rate: Money = Decimal("0.00")
+    description: str = Field(min_length=1, max_length=500)
+    hours: float = Field(1.0, gt=0, le=10_000)
+    rate: Money = Field(ge=0)
+
 
 class InvoiceCreate(BaseModel):
     client_id: Optional[str] = None
-    number: str
+    number: Optional[str] = Field(None, max_length=100)   # generated (FN-2027-0001) when blank
+    issued: Optional[datetime] = None
     due: Optional[datetime] = None
     notes: Optional[str] = None
-    items: List[InvoiceItemCreate] = []
+    vat_rate: Money = Field(Decimal("16.00"), ge=0, le=100)
+    items: List[InvoiceItemCreate] = Field(min_length=1)
+
+    @field_validator("issued", "due", mode="before")
+    @classmethod
+    def naive(cls, v):
+        return _to_naive_utc(v)
+
 
 class InvoiceUpdate(BaseModel):
-    status: Optional[InvoiceStatus] = None
-    paid: Optional[Money] = None
+    """Edit a fee note. Line items can only be replaced while nothing has been paid."""
+    client_id: Optional[str] = None
     due: Optional[datetime] = None
     notes: Optional[str] = None
+    vat_rate: Optional[Money] = Field(None, ge=0, le=100)
+    items: Optional[List[InvoiceItemCreate]] = Field(None, min_length=1)
+
+    @field_validator("due", mode="before")
+    @classmethod
+    def naive(cls, v):
+        return _to_naive_utc(v)
+
+
+class PaymentCreate(BaseModel):
+    amount: Money = Field(gt=0)
+    method: PaymentMethod
+    reference: Optional[str] = Field(None, max_length=120)
+    paid_on: Optional[datetime] = None
+    notes: Optional[str] = None
+
+    @field_validator("paid_on", mode="before")
+    @classmethod
+    def naive(cls, v):
+        return _to_naive_utc(v)
+
+
+class VoidRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
 
 
 # ─── Document ─────────────────────────────────────────────────────────────────

@@ -282,9 +282,17 @@ class Invoice(Base):
     client_id: Mapped[str] = uuid_fk("clients.id", nullable=True, ondelete="SET NULL")
 
     number: Mapped[str] = mapped_column(String(100), nullable=False)
-    amount: Mapped[Decimal] = mapped_column(Money, default=Decimal("0.00"))
-    paid: Mapped[Decimal] = mapped_column(Money, default=Decimal("0.00"))
+    subtotal: Mapped[Decimal] = mapped_column(Money, default=Decimal("0.00"), server_default="0")
+    vat_rate: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("0.00"), server_default="0")
+    vat_amount: Mapped[Decimal] = mapped_column(Money, default=Decimal("0.00"), server_default="0")
+    amount: Mapped[Decimal] = mapped_column(Money, default=Decimal("0.00"))   # total incl. VAT
+    paid: Mapped[Decimal] = mapped_column(Money, default=Decimal("0.00"))     # sum of payments
     status: Mapped[InvoiceStatus] = mapped_column(SAEnum(InvoiceStatus), default=InvoiceStatus.pending)
+    # Fee notes are never deleted: they're voided with a reason and kept.
+    voided_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    void_reason: Mapped[str] = mapped_column(Text, nullable=True)
+    voided_by_id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("users.id", ondelete="SET NULL", name="fk_invoices_voided_by"), nullable=True)
     issued: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     due: Mapped[datetime] = mapped_column(DateTime, nullable=True)
     notes: Mapped[str] = mapped_column(Text, nullable=True)
@@ -294,6 +302,7 @@ class Invoice(Base):
     tenant: Mapped["Tenant"] = relationship("Tenant", back_populates="invoices")
     client: Mapped["Client"] = relationship("Client", back_populates="invoices")
     items: Mapped[list["InvoiceItem"]] = relationship("InvoiceItem", back_populates="invoice", cascade="all, delete-orphan")
+    payments: Mapped[list["Payment"]] = relationship("Payment", back_populates="invoice", order_by="Payment.paid_on")
 
 
 class InvoiceItem(Base):
@@ -311,6 +320,26 @@ class InvoiceItem(Base):
     # Relationships
     invoice: Mapped["Invoice"] = relationship("Invoice", back_populates="items")
     case: Mapped["Case"] = relationship("Case", back_populates="invoice_items")
+
+
+class Payment(Base):
+    """Money received against a fee note. The invoice's ``paid`` is the sum of these."""
+    __tablename__ = "payments"
+
+    id: Mapped[str] = uuid_pk()
+    tenant_id: Mapped[str] = uuid_fk("tenants.id", nullable=False)
+    invoice_id: Mapped[str] = uuid_fk("invoices.id", nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Money, nullable=False)
+    method: Mapped[str] = mapped_column(String(30), nullable=False)   # M-Pesa, Bank transfer, Cheque, Cash, Card, Other
+    reference: Mapped[str] = mapped_column(String(120), nullable=True)
+    paid_on: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    notes: Mapped[str] = mapped_column(Text, nullable=True)
+    recorded_by_id: Mapped[str] = uuid_fk("users.id", nullable=True, ondelete="SET NULL")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    invoice: Mapped["Invoice"] = relationship("Invoice", back_populates="payments")
+
+    __table_args__ = (Index("ix_payments_invoice", "invoice_id"),)
 
 
 # ─── Document ─────────────────────────────────────────────────────────────────
