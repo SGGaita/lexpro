@@ -16,6 +16,7 @@
     "@mui/material": "^9.0.0",
     "@mui/x-data-grid": "^9.0.4",
     "@mui/x-date-pickers": "^9.0.4",
+    "@sentry/react": "^11.28.0",
     "dayjs": "^1.11.20",
     "next": "16.2.4",
     "qrcode": "^1.5.4",

@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/router";
 import api from "../lib/api";
+import { identify } from "../lib/monitoring";
 
 const LEGACY_KEYS = ["lexpro_token", "lexpro_user", "lexpro_tenant"];
 const EMPTY_DATA = { clients: [], cases: [], invoices: [], documents: [], events: [], timeEntries: [], staff: [] };
@@ -29,6 +30,7 @@ export function AppProvider({ children }) {
     setCurrentTenant(res.tenant);
     setMfaSetupRequired(Boolean(res.mfa_setup_required));
     setPermissions(res.permissions || res.user?.permissions || []);
+    identify(res.user, res.tenant);
     setIsAuthenticated(true);
     authRef.current = true;
   }, []);
@@ -39,6 +41,7 @@ export function AppProvider({ children }) {
     setCurrentTenant(null);
     setMfaSetupRequired(false);
     setPermissions([]);
+    identify(null, null);
     setIsAuthenticated(false);
     setTenantData(EMPTY_DATA);
   }, []);

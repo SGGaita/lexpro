@@ -12,3 +12,4 @@
 
 - [Permissions matrix](permissions.md): what each role can do (generated from `backend/app/auth/permissions.py`).
 - [Testing](TESTING.md): what CI runs and how to run it locally.
+- [Operations](OPERATIONS.md): environments, logs, errors, uptime, backups and restores.

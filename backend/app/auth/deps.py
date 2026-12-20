@@ -11,6 +11,7 @@ from app.auth.sessions import client_ip, family_is_active, mfa_enabled, require_
 from app.config import settings
 from app.database import get_db
 from app.models import Tenant, User
+from app.observability import tag_user
 
 # Bearer stays accepted for API clients and scripts; browsers use the httpOnly cookie.
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -53,6 +54,7 @@ async def _authenticate(request: Request, credentials: Optional[HTTPAuthorizatio
         raise _unauthorised("Second factor required")
 
     request.state.auth = payload
+    tag_user(user.id, user.tenant_id)
     set_actor(Actor(
         tenant_id=user.tenant_id, user_id=user.id, user_name=user.name,
         ip_address=client_ip(request), user_agent=(request.headers.get("user-agent") or "")[:300],

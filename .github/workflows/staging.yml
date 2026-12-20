@@ -1,0 +1,25 @@
+name: Staging
+
+# Keeps the `staging` branch equal to `main`. Vercel deploys every push to `staging` as
+# a preview with a fixed address (lexpro-git-staging-<team>.vercel.app) and the
+# Preview environment's settings (ENVIRONMENT=staging, its own keys and database branch).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: staging
+  cancel-in-progress: true
+
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git push --force origin HEAD:refs/heads/staging

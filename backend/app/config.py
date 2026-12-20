@@ -36,6 +36,13 @@ class Settings(BaseSettings):
     # entrypoint). Docker runs `python -m app.migrate` first and turns this off.
     RUN_MIGRATIONS_ON_STARTUP: bool = True
 
+    # Observability (issue #8)
+    LOG_FORMAT: str = ""            # "json" or "text"; default json outside development
+    LOG_LEVEL: str = "INFO"
+    SENTRY_DSN: str = ""            # error tracking is off unless set
+    SENTRY_TRACES_SAMPLE_RATE: float = 0.0
+    RELEASE: str = os.getenv("VERCEL_GIT_COMMIT_SHA", "")[:12]
+
     # JWT — must be set (>= 32 chars) outside development
     SECRET_KEY: str = ""
     ALGORITHM: str = "HS256"

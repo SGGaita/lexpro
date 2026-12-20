@@ -1,0 +1,65 @@
+name: Uptime
+
+# Checks production every 10 minutes. On failure (3 tries over ~1 minute) it opens a
+# GitHub issue labelled "incident", which emails repo watchers; on recovery it closes it.
+# GitHub may delay scheduled runs by a few minutes under load.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      BASE_URL: ${{ vars.PRODUCTION_URL || 'https://lexpro-ruby.vercel.app' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Probe
+        id: probe
+        run: |
+          check() {
+            local path="$1" want="$2" body code
+            body=$(curl -sS -m 20 -w '\n%{http_code}' "$BASE_URL$path" || echo -e "\n000")
+            code=$(tail -n1 <<<"$body")
+            if [ "$code" != "200" ] || ! grep -q "$want" <<<"$body"; then
+              echo "$path -> HTTP $code"; return 1
+            fi
+          }
+          probe() { check /api/health/ready '"ready"' && check /login '_next/static'; }
+          for attempt in 1 2 3; do
+            if out=$(probe 2>&1); then echo "up=true" >> "$GITHUB_OUTPUT"; echo "Up (attempt $attempt)"; exit 0; fi
+            echo "Attempt $attempt failed: $out"; sleep 25
+          done
+          echo "up=false" >> "$GITHUB_OUTPUT"
+          { echo "reason<<EOF"; echo "$out"; echo "EOF"; } >> "$GITHUB_OUTPUT"
+
+      - name: Open or update incident
+        if: steps.probe.outputs.up == 'false'
+        run: |
+          gh label create incident --color B60205 --description "Production is down" -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --label incident --state open --json number --jq '.[0].number')
+          msg="$(date -u +%FT%TZ): ${BASE_URL} failed checks: ${{ steps.probe.outputs.reason }}"
+          if [ -n "$open" ]; then
+            gh issue comment "$open" -R "$GITHUB_REPOSITORY" --body "Still down. $msg"
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --label incident --title "Production is down" \
+              --body "$msg"$'\n\n'"Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. See docs/OPERATIONS.md."
+          fi
+          exit 1
+
+      - name: Close incident on recovery
+        if: steps.probe.outputs.up == 'true'
+        run: |
+          for n in $(gh issue list -R "$GITHUB_REPOSITORY" --label incident --state open --json number --jq '.[].number'); do
+            gh issue close "$n" -R "$GITHUB_REPOSITORY" --comment "Recovered at $(date -u +%FT%TZ)."
+          done
