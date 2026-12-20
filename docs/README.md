@@ -11,3 +11,4 @@
 | [Deployment](DEPLOYMENT.md) | How LexPro runs on Vercel |
 
 - [Permissions matrix](permissions.md): what each role can do (generated from `backend/app/auth/permissions.py`).
+- [Testing](TESTING.md): what CI runs and how to run it locally.

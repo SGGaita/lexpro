@@ -1,10 +1,10 @@
+from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, List, Optional
-from datetime import datetime, timezone
 
-from pydantic import BaseModel, BeforeValidator, EmailStr, PlainSerializer, computed_field, field_validator
+from pydantic import BaseModel, BeforeValidator, PlainSerializer, computed_field, field_validator
 
-from app.models import CasePriority, CaseStatus, DocumentType, EventType, InvoiceStatus, KYCStatus
+from app.models import CasePriority, CaseStatus, DocumentType, EventType, InvoiceStatus
 
 CENT = Decimal("0.01")
 

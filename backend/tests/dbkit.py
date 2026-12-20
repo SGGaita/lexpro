@@ -17,6 +17,7 @@ PASSWORD = "Correct-Horse-9"
 def reset_database(url: str) -> None:
     """Drop everything in the public schema (tables, enum types, alembic_version)."""
     import asyncio
+
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlalchemy.pool import NullPool
 
@@ -58,6 +59,7 @@ def env():
 def ctx(env):
     c = env["client"]
     c.cookies.clear()
+    _RECOVERY_CODES.clear()
 
     async def wipe():
         async with env["db"].engine.begin() as conn:
@@ -105,13 +107,51 @@ def roles(ctx):
 
 
 
+_RECOVERY_CODES: dict[str, list[str]] = {}
+
+
 def sign_in(c, email):
-    """Log in; for roles that must use two-step verification, enrol on the spot."""
+    """Log in. Roles that must use two-step verification enrol on first sign-in; later
+    sign-ins use one of the recovery codes saved then (avoids reusing a TOTP step)."""
     c.cookies.clear()
     r = login(c, email)
     assert r.status_code == 200, r.text
-    if r.json().get("mfa_setup_required"):
+    if r.json().get("status") == "mfa_required":
+        codes = _RECOVERY_CODES.get(email)
+        assert codes, f"{email} has two-step verification but no saved recovery codes"
+        r = c.post("/api/v1/auth/mfa/verify", json={"code": codes.pop()}, headers=CSRF)
+        assert r.status_code == 200, r.text
+    elif r.json().get("mfa_setup_required"):
         secret = c.post("/api/v1/auth/mfa/setup", headers=CSRF).json()["secret"]
         r = c.post("/api/v1/auth/mfa/enable", json={"code": totp_code(secret, -1)}, headers=CSRF)
         assert r.status_code == 200, r.text
+        _RECOVERY_CODES[email] = list(r.json()["recovery_codes"])
     return r.json()
+
+
+def two_firms(ctx):
+    """Two firms, each with an Admin and an Associate, and a full set of records in firm B.
+
+    Returns {"a": {...ids}, "b": {...ids}}; firm A's admin is left signed in.
+    """
+    m = ctx["models"]
+    a = make_firm(ctx, "Alpha Advocates", [("admin@alpha.ke", m.UserRole.admin), ("assoc@alpha.ke", m.UserRole.associate)])
+    b = make_firm(ctx, "Beta & Co", [("admin@beta.ke", m.UserRole.admin), ("assoc@beta.ke", m.UserRole.associate)])
+    c = ctx["client"]
+    sign_in(c, "admin@beta.ke")
+    ids = {"tenant": b["tenant_id"], "admin": b["admin@beta.ke"], "assoc": b["assoc@beta.ke"]}
+    ids["client"] = c.post("/api/v1/clients", json={"name": "Beta Secret Client"}, headers=CSRF).json()["id"]
+    ids["case"] = c.post("/api/v1/cases", json={"title": "Beta Secret Matter", "client_id": ids["client"]},
+                         headers=CSRF).json()["id"]
+    ids["invoice"] = c.post("/api/v1/billing", json={"number": "BETA-1", "client_id": ids["client"],
+                                                     "items": [{"hours": 1, "rate": 100}]}, headers=CSRF).json()["id"]
+    ids["document"] = c.post("/api/v1/documents", json={"name": "beta-secret.pdf", "case_id": ids["case"]},
+                             headers=CSRF).json()["id"]
+    ids["event"] = c.post("/api/v1/calendar", json={"title": "Beta hearing", "date": "2027-04-01T09:00:00"},
+                          headers=CSRF).json()["id"]
+    ids["time"] = c.post("/api/v1/time", json={"hours": 1, "rate": 100, "description": "Beta work"},
+                         headers=CSRF).json()["id"]
+    assert c.put(f"/api/v1/kyc/{ids['client']}", json={"id_type": "Passport"}, headers=CSRF).status_code == 200
+    assert all(ids.values()), ids
+    sign_in(c, "admin@alpha.ke")
+    return {"a": {"tenant": a["tenant_id"], "admin": a["admin@alpha.ke"]}, "b": ids}

@@ -3,8 +3,7 @@ import uuid
 from pathlib import Path
 
 import pytest
-
-from dbkit import CSRF, PASSWORD, env, ctx, make_firm, sign_in  # noqa: F401
+from dbkit import CSRF, PASSWORD, ctx, env, make_firm, sign_in  # noqa: F401
 
 X = str(uuid.uuid4())  # any id: the permission check runs before the record is looked up
 

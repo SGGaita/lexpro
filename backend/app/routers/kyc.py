@@ -9,15 +9,17 @@ KYC (Know Your Client) router
 
 from datetime import datetime
 from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select, or_, func
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import get_db
+from app.auth.deps import get_current_tenant, get_current_user
 from app.auth.permissions import Perm, require_permission
-from app.auth.deps import get_current_user, get_current_tenant
-from app.models import ClientKYC, Client, Case, User, KYCStatus
-from app.schemas import KYCOut, KYCCreate, ConflictResult
+from app.database import get_db
+from app.models import Case, Client, ClientKYC, KYCStatus, User
+from app.schemas import ConflictResult, KYCCreate, KYCOut
+from app.tenancy import ensure_in_tenant
 
 router = APIRouter(tags=["KYC & Conflicts"])
 
@@ -28,7 +30,8 @@ def _not_found(msg="Not found"):
 
 
 async def _get_or_create_kyc(client_id: str, tenant_id: str, db: AsyncSession) -> ClientKYC:
-    """Return existing KYC record or create a blank one."""
+    """Return existing KYC record or create a blank one, for a client of this firm only."""
+    await ensure_in_tenant(db, tenant_id, Client, client_id, "Client")
     res = await db.execute(
         select(ClientKYC).where(ClientKYC.client_id == client_id, ClientKYC.tenant_id == tenant_id)
     )

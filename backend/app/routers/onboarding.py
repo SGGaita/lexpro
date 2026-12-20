@@ -10,20 +10,22 @@ POST /api/v1/onboarding/register        → create tenant + admin user + storage
 
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import func, select
 from botocore.config import Config
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import get_db
-from app.models import Tenant, User, StorageConfig, TenantPlan, UserRole, StorageProvider
-from app.schemas import (
-    OnboardingRequest, OnboardingResponse, StorageSetup,
-    UserOut, TenantOut,
-)
 from app.auth.jwt import hash_password
 from app.auth.sessions import issue_session, require_csrf_header
-from app.config import settings
+from app.database import get_db
+from app.models import StorageConfig, StorageProvider, Tenant, TenantPlan, User, UserRole
+from app.schemas import (
+    OnboardingRequest,
+    OnboardingResponse,
+    StorageSetup,
+    TenantOut,
+    UserOut,
+)
 
 router = APIRouter(prefix="/onboarding", tags=["Onboarding"])
 

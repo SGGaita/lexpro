@@ -2,11 +2,8 @@
 import asyncio
 from contextlib import contextmanager
 
-import pytest
+from dbkit import CSRF, TEST_DB, ctx, env, make_firm, sign_in  # noqa: F401
 from sqlalchemy import event, text
-
-from dbkit import CSRF, TEST_DB, env, ctx, make_firm, sign_in  # noqa: F401
-
 
 # ── Migrations ────────────────────────────────────────────────────────────────
 
@@ -25,15 +22,17 @@ def test_schema_built_from_migrations_matches_models(ctx):
     assert changes == [], f"Models and migrations differ: {changes}"
     from alembic.config import Config
     from alembic.script import ScriptDirectory
+
     from app.migrate import ALEMBIC_INI
     assert revision == ScriptDirectory.from_config(Config(str(ALEMBIC_INI))).get_current_head()
 
 
 def test_legacy_create_all_database_is_stamped_and_upgraded(ctx):
     """Production predates migrations: tables exist, no alembic_version, money stored as floats."""
+    from alembic import command
     from sqlalchemy.ext.asyncio import create_async_engine
     from sqlalchemy.pool import NullPool
-    from alembic import command
+
     from app.migrate import _config, run_migrations
 
     base, _, _ = TEST_DB.rpartition("/")
@@ -69,6 +68,7 @@ def test_legacy_create_all_database_is_stamped_and_upgraded(ctx):
     version, amount, paid, kind = asyncio.run(go())
     from alembic.config import Config
     from alembic.script import ScriptDirectory
+
     from app.migrate import ALEMBIC_INI
     assert version == ScriptDirectory.from_config(Config(str(ALEMBIC_INI))).get_current_head()
     assert kind == "numeric"

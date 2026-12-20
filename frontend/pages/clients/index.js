@@ -102,7 +102,7 @@ function ClientFormDialog({ open, onClose, initial, onSaved }) {
   const [error, setError] = useState(null);
 
   // Sync form when dialog opens / initial changes
-  useMemo(() => {
+  useEffect(() => {
     if (open) {
       setForm(initial
         ? { ...initial, industries: toIndustryArr(initial.industry), country: initial.country || "" }

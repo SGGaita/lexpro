@@ -19,17 +19,16 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import RedirectResponse
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, delete
-from pydantic import BaseModel
 
-from app.database import get_db
-from app.models import GoogleCalendarToken, CalendarEvent, Case, Tenant
-from app.config import settings
+from app.auth.deps import get_current_tenant, get_current_user
 from app.auth.permissions import Perm, require_permission
-from app.auth.deps import get_current_user, get_current_tenant
+from app.config import settings
+from app.database import get_db
+from app.models import CalendarEvent, Case, GoogleCalendarToken, Tenant
 
 logger = logging.getLogger(__name__)
 
@@ -99,8 +98,8 @@ async def get_service(tenant_id: str, db: AsyncSession):
         return None, None
 
     try:
-        from google.oauth2.credentials import Credentials
         from google.auth.transport.requests import Request
+        from google.oauth2.credentials import Credentials
         from googleapiclient.discovery import build
 
         expiry = tok.token_expiry

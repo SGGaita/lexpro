@@ -19,8 +19,19 @@ from sqlalchemy import event, inspect
 from sqlalchemy.orm import Session
 
 from app.models import (
-    AuditEvent, CalendarEvent, Case, Client, ClientKYC, Document, Invoice, InvoiceItem,
-    StorageConfig, Tenant, TimeEntry, User, gen_uuid,
+    AuditEvent,
+    CalendarEvent,
+    Case,
+    Client,
+    ClientKYC,
+    Document,
+    Invoice,
+    InvoiceItem,
+    StorageConfig,
+    Tenant,
+    TimeEntry,
+    User,
+    gen_uuid,
 )
 
 

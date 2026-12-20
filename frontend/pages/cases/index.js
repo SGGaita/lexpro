@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/router";
 import {
   Box, Typography, Button, Avatar, Chip, TextField, InputAdornment,
@@ -279,7 +279,7 @@ function CaseFormDialog({ open, onClose, initial, onSaved, clients, staff }) {
   const [linkedStaff, setLinkedStaff] = useState(null);
   const [conflicts, setConflicts] = useState(null);
 
-  useMemo(() => {
+  useEffect(() => {
     if (open) {
       setLinkedClient(initial?.client_id ? clients.find((c) => c.id === initial.client_id) || null : null);
       setLinkedStaff(initial?.assigned_user_id ? staff.find((s) => s.id === initial.assigned_user_id) || null : null);

@@ -3,39 +3,65 @@ All resource routers — one file for brevity.
 Each router is a separate APIRouter and registered individually in main.py.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status, Query, Response, UploadFile, File, Form
-from fastapi.responses import FileResponse, RedirectResponse
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
-from typing import Optional, List
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import List, Optional
 
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from fastapi.responses import FileResponse, RedirectResponse
+from sqlalchemy import func, select
+from sqlalchemy import update as sa_update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.audit import log_event
+from app.auth.deps import get_current_tenant, get_current_user
+from app.auth.jwt import hash_password
+from app.auth.permissions import Perm, has_permission, require_permission
 from app.database import get_db
 from app.models import (
-    User, Tenant, Client, Case, Invoice, InvoiceItem,
-    Document, CalendarEvent, TimeEntry, CaseStatus, CasePriority, InvoiceStatus, DocumentType,
-    StorageConfig, UserRole,
+    CalendarEvent,
+    Case,
+    CasePriority,
+    CaseStatus,
+    Client,
+    Document,
+    DocumentType,
+    Invoice,
+    InvoiceItem,
+    InvoiceStatus,
+    StorageConfig,
+    Tenant,
+    TimeEntry,
+    User,
+    UserRole,
+    gen_uuid,
 )
-from sqlalchemy import update as sa_update
-from app.models import gen_uuid
-from app.schemas import (
-    ClientOut, ClientCreate, ClientUpdate,
-    CaseOut, CaseCreate, CaseUpdate,
-    InvoiceOut, InvoiceCreate, InvoiceUpdate,
-    DocumentOut, DocumentCreate,
-    EventOut, EventCreate, EventUpdate,
-    UserOut, UserCreate, UserUpdate,
-    TimeEntryOut, TimeEntryCreate, TimeEntryUpdate,
-)
-from app.auth.permissions import Perm, has_permission, require_permission
-from app.auth.deps import get_current_user, get_current_tenant
-from app.auth.jwt import hash_password
-from app.audit import log_event
 from app.money import line_amount
 from app.pagination import Page, page_params, paginate
-
+from app.schemas import (
+    CaseCreate,
+    CaseOut,
+    CaseUpdate,
+    ClientCreate,
+    ClientOut,
+    ClientUpdate,
+    DocumentCreate,
+    DocumentOut,
+    EventCreate,
+    EventOut,
+    EventUpdate,
+    InvoiceCreate,
+    InvoiceOut,
+    InvoiceUpdate,
+    TimeEntryCreate,
+    TimeEntryOut,
+    TimeEntryUpdate,
+    UserCreate,
+    UserOut,
+    UserUpdate,
+)
+from app.tenancy import check_references
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -210,6 +236,7 @@ async def create_case(
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
+    await check_references(db, tenant.id, body.model_dump())
     case = Case(tenant_id=tenant.id, **body.model_dump())
     db.add(case)
     await db.flush()
@@ -227,6 +254,7 @@ async def update_case(
     case = result.scalar_one_or_none()
     if not case:
         raise not_found("Case")
+    await check_references(db, tenant.id, body.model_dump(exclude_none=True))
     for k, v in body.model_dump(exclude_none=True).items():
         setattr(case, k, v)
     await db.flush()
@@ -294,6 +322,9 @@ async def create_invoice(
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
+    await check_references(db, tenant.id, {"client_id": body.client_id})
+    for item in body.items:
+        await check_references(db, tenant.id, {"case_id": item.case_id})
     items_data = body.model_dump(exclude={"items"})
     invoice = Invoice(tenant_id=tenant.id, **items_data)
     total = Decimal("0.00")
@@ -399,6 +430,7 @@ async def upload_document(
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
+    await check_references(db, tenant.id, {"case_id": case_id})
     """Upload a file to the tenant's configured storage and register a Document record."""
     from app.storage import upload_file as storage_upload
 
@@ -433,6 +465,7 @@ async def create_document(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a document metadata record without a file (legacy / manual entry)."""
+    await check_references(db, tenant.id, body.model_dump())
     doc = Document(tenant_id=tenant.id, uploaded_by_id=current_user.id, **body.model_dump())
     db.add(doc)
     await db.flush()
@@ -543,6 +576,7 @@ async def create_event(
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
+    await check_references(db, tenant.id, body.model_dump())
     event = CalendarEvent(tenant_id=tenant.id, **body.model_dump())
     db.add(event)
     await db.flush()
@@ -569,6 +603,7 @@ async def update_event(
     event = result.scalar_one_or_none()
     if not event:
         raise not_found("Event")
+    await check_references(db, tenant.id, body.model_dump(exclude_none=True))
     for k, v in body.model_dump(exclude_none=True).items():
         setattr(event, k, v)
     await db.flush()
@@ -790,6 +825,7 @@ async def create_time_entry(
     tenant: Tenant = Depends(get_current_tenant),
     db: AsyncSession = Depends(get_db),
 ):
+    await check_references(db, tenant.id, body.model_dump())
     data = body.model_dump()
     if not data.get("date"):
         data["date"] = datetime.utcnow()

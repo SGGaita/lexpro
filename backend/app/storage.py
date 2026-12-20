@@ -21,10 +21,9 @@ import boto3
 from botocore.client import Config
 from fastapi import UploadFile
 
-from app.models import StorageConfig, StorageProvider
+from app.config import settings  # pydantic-settings reads .env; os.getenv() does NOT
 from app.crypto import decrypt
-from app.config import settings   # pydantic-settings reads .env; os.getenv() does NOT
-
+from app.models import StorageConfig, StorageProvider
 
 # ─── Platform R2 (lexpro_managed) ────────────────────────────────────────────
 # Sourced via pydantic-settings from backend/.env

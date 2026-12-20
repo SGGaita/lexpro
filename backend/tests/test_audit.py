@@ -3,9 +3,8 @@ import csv
 import io
 
 import pytest
+from dbkit import CSRF, ctx, env, make_firm, sign_in  # noqa: F401
 from sqlalchemy import text
-
-from dbkit import CSRF, env, ctx, make_firm, sign_in  # noqa: F401
 
 
 def events(c, **params):

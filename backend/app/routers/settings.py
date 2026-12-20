@@ -2,19 +2,18 @@
 Settings router — firm profile + storage configuration.
 """
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import get_db
-from app.models import Tenant, StorageConfig, StorageProvider
+from app.auth.deps import get_current_tenant
 from app.auth.permissions import Perm, require_permission
-from app.auth.deps import get_current_tenant, get_current_user
-from app.models import User
-from app.crypto import encrypt, decrypt
-
+from app.crypto import decrypt, encrypt
+from app.database import get_db
+from app.models import StorageConfig, StorageProvider, Tenant
 
 router = APIRouter(prefix="/settings", tags=["Settings"])
 
@@ -187,7 +186,7 @@ async def update_storage(
     if provider_enum == StorageProvider.lexpro_managed:
         # Verify using platform R2 credentials from settings
         try:
-            from app.storage import _platform_r2_configured, _platform_s3, _platform_cfg
+            from app.storage import _platform_cfg, _platform_r2_configured, _platform_s3
             if _platform_r2_configured():
                 _platform_s3().head_bucket(Bucket=_platform_cfg()["bucket"])
                 sc.is_verified = True
@@ -250,7 +249,7 @@ async def verify_storage(
         raise HTTPException(status_code=404, detail="No storage config found")
 
     if sc.provider == StorageProvider.lexpro_managed:
-        from app.storage import _platform_r2_configured, _platform_s3, _platform_cfg
+        from app.storage import _platform_cfg, _platform_r2_configured, _platform_s3
         if not _platform_r2_configured():
             return {"verified": True, "message": "Using local storage (dev mode — R2 not configured)"}
         try:
