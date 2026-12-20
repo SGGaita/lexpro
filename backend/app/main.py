@@ -9,7 +9,7 @@ import app.audit  # noqa: F401 — registers the audit flush hook
 import app.models  # noqa: F401 — registers all model metadata
 from app.config import settings
 from app.migrate import run_migrations
-from app.observability import RequestContextMiddleware, configure_logging, init_sentry
+from app.observability import RequestContextMiddleware, SecurityHeadersMiddleware, configure_logging, init_sentry
 from app.routers import (
     calendar_router,
     cases_router,
@@ -62,6 +62,7 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=["X-Total-Count", "X-Request-ID"],
 )
+app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RequestContextMiddleware)
 
 # ── Routers ────────────────────────────────────────────────────────────────────

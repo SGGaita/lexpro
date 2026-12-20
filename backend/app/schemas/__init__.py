@@ -100,7 +100,7 @@ class UserOut(BaseModel):
 class UserCreate(BaseModel):
     name: str
     email: str
-    password: str
+    password: str = Field(min_length=10, max_length=128, description="At least 10 characters")
     phone: Optional[str] = None
     role: str = "Associate"
     specialty: Optional[str] = None
@@ -560,7 +560,7 @@ class OnboardingFirm(BaseModel):
 class OnboardingAdmin(BaseModel):
     name: str
     email: str
-    password: str
+    password: str = Field(min_length=10, max_length=128, description="At least 10 characters")
     phone: Optional[str] = None
 
 

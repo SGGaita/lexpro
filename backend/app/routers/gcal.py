@@ -324,7 +324,7 @@ async def gcal_disconnect(
         # Best-effort revoke
         try:
             import requests as req_lib
-            req_lib.post("https://oauth2.googleapis.com/revoke", params={"token": tok.access_token})
+            req_lib.post("https://oauth2.googleapis.com/revoke", params={"token": tok.access_token}, timeout=10)
         except Exception:
             pass
         await db.execute(delete(GoogleCalendarToken).where(GoogleCalendarToken.tenant_id == tenant.id))
