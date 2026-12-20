@@ -5,6 +5,10 @@ const EMAIL = process.env.E2E_EMAIL || "e2e.associate@lexpro.test";
 const PASSWORD = process.env.E2E_PASSWORD || "Smoke-Test-Pass-2027";
 
 test("associate signs in, sees the dashboard and opens a matter", async ({ page }) => {
+  // The Content-Security-Policy must not block anything the app needs.
+  const violations = [];
+  page.on("console", (m) => { if (/Content.Security.Policy/i.test(m.text())) violations.push(m.text()); });
+
   await page.goto("/login");
   await page.getByLabel("Email Address").fill(EMAIL);
   await page.getByLabel(/^Password/).fill(PASSWORD);
@@ -27,4 +31,9 @@ test("associate signs in, sees the dashboard and opens a matter", async ({ page 
   await expect(page.getByText(title)).toBeVisible();
   await page.reload();
   await expect(page.getByText(title)).toBeVisible(); // saved on the server, not just in the page
+  expect(violations).toEqual([]);
+
+  const headers = (await page.request.get("/login")).headers();
+  expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+  expect(headers["x-frame-options"]).toBe("DENY");
 });

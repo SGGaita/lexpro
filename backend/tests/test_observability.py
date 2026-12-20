@@ -64,3 +64,23 @@ def test_readiness_checks_database_and_schema(ctx):
     body = r.json()
     from app.migrate import head_revision
     assert body["status"] == "ready" and body["database"] == "up" and body["schema"] == head_revision()
+
+
+def test_api_security_headers(ctx):
+    r = ctx["client"].get("/api/health")
+    h = r.headers
+    assert h["X-Content-Type-Options"] == "nosniff" and h["X-Frame-Options"] == "DENY"
+    assert h["Cache-Control"] == "no-store"
+    assert "frame-ancestors 'none'" in h["Content-Security-Policy"]
+    assert h["Referrer-Policy"] == "strict-origin-when-cross-origin"
+
+
+def test_passwords_need_ten_characters(ctx):
+    m = ctx["models"]
+    make_firm(ctx, "Firm", [("admin@firm.ke", m.UserRole.admin)])
+    c = ctx["client"]
+    sign_in(c, "admin@firm.ke")
+    short = c.post("/api/v1/staff", json={"name": "A", "email": "a@firm.ke", "password": "short123"}, headers=CSRF)
+    assert short.status_code == 422
+    ok = c.post("/api/v1/staff", json={"name": "A", "email": "a@firm.ke", "password": "long-enough-1"}, headers=CSRF)
+    assert ok.status_code == 201

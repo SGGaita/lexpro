@@ -156,3 +156,23 @@ def tag_user(user_id: str, tenant_id: str) -> None:
 
     sentry_sdk.set_user({"id": user_id})
     sentry_sdk.set_tag("tenant_id", tenant_id)
+
+
+# ─── Security headers ─────────────────────────────────────────────────────────
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """Headers for API responses. Client data must never be cached by browsers or proxies."""
+
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        h = response.headers
+        h.setdefault("X-Content-Type-Options", "nosniff")
+        h.setdefault("X-Frame-Options", "DENY")
+        h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        h.setdefault("Cache-Control", "no-store")
+        if not request.url.path.startswith(("/api/docs", "/api/redoc")):
+            h.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+        if not settings.is_development:
+            h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        return response

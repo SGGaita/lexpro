@@ -1,7 +1,8 @@
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError
 from passlib.context import CryptContext
 
 from app.config import settings
@@ -44,7 +45,7 @@ def create_mfa_challenge_token(user_id: str, tenant_id: str) -> str:
 def decode_token(token: str, expected_type: str = "access") -> Optional[dict]:
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-    except JWTError:
+    except PyJWTError:
         return None
     if payload.get("typ") != expected_type:
         return None

@@ -13,3 +13,4 @@
 - [Permissions matrix](permissions.md): what each role can do (generated from `backend/app/auth/permissions.py`).
 - [Testing](TESTING.md): what CI runs and how to run it locally.
 - [Operations](OPERATIONS.md): environments, logs, errors, uptime, backups and restores.
+- [Penetration test brief](security/PENTEST_BRIEF.md): scope and focus areas for the external test (#9).
