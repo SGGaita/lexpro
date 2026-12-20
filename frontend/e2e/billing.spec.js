@@ -49,12 +49,16 @@ test("fee note: create, part-pay, pay in full, print, and void another", async (
   await expect(statusChip(drawer, "Paid")).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Void" })).toBeDisabled();  // can't void with payments
 
-  // Print: the PDF opens in a new tab
-  const popup = page.waitForEvent("popup");
-  await drawer.getByRole("button", { name: "PDF / print" }).click();
-  const pdf = await popup;
-  await pdf.waitForURL(/^blob:/);
-  await pdf.close();
+  // Print: the server returns a PDF, which opens in a new tab. (Headless browsers have no PDF
+  // viewer, so check the response rather than the tab.)
+  page.context().on("page", (tab) => tab.close().catch(() => {}));
+  const [pdf] = await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/pdf")),
+    drawer.getByRole("button", { name: "PDF / print" }).click(),
+  ]);
+  expect(pdf.status()).toBe(200);
+  expect(pdf.headers()["content-type"]).toBe("application/pdf");
+  expect((await pdf.body()).subarray(0, 4).toString()).toBe("%PDF");
   await drawer.getByRole("button", { name: "Close" }).click();
 
   // A second fee note, voided with a reason
