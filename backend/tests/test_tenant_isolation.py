@@ -14,7 +14,11 @@ def by_id(b):
         ("get", f"/api/v1/cases/{b['case']}", None),
         ("put", f"/api/v1/cases/{b['case']}", {"title": "pwned"}),
         ("delete", f"/api/v1/cases/{b['case']}", None),
-        ("put", f"/api/v1/billing/{b['invoice']}", {"paid": 1}),
+        ("get", f"/api/v1/billing/{b['invoice']}", None),
+        ("put", f"/api/v1/billing/{b['invoice']}", {"notes": "pwned"}),
+        ("get", f"/api/v1/billing/{b['invoice']}/pdf", None),
+        ("post", f"/api/v1/billing/{b['invoice']}/void", {"reason": "pwned"}),
+        ("post", f"/api/v1/billing/{b['invoice']}/payments", {"amount": 1, "method": "Cash"}),
         ("get", f"/api/v1/documents/{b['document']}/download", None),
         ("delete", f"/api/v1/documents/{b['document']}", None),
         ("put", f"/api/v1/calendar/{b['event']}", {"title": "pwned"}),
@@ -60,7 +64,7 @@ def test_other_firms_records_are_unchanged(ctx):
 
 @pytest.mark.parametrize("path", [
     "/api/v1/clients", "/api/v1/cases", "/api/v1/billing", "/api/v1/documents", "/api/v1/calendar",
-    "/api/v1/time", "/api/v1/staff", "/api/v1/audit", "/api/v1/audit/export.csv", "/api/v1/dashboard/stats",
+    "/api/v1/time", "/api/v1/staff", "/api/v1/audit", "/api/v1/billing/summary", "/api/v1/audit/export.csv", "/api/v1/dashboard/stats",
     "/api/v1/settings", "/api/v1/auth/session",
 ])
 def test_lists_and_reports_never_include_other_firm(ctx, path):
@@ -88,8 +92,10 @@ def test_cannot_link_own_records_to_other_firms_records(ctx):
     attempts = [
         ("post", "/api/v1/cases", {"title": "Mine", "client_id": b["client"]}),
         ("post", "/api/v1/cases", {"title": "Mine", "assigned_user_id": b["assoc"]}),
-        ("post", "/api/v1/billing", {"number": "A-1", "client_id": b["client"]}),
-        ("post", "/api/v1/billing", {"number": "A-2", "items": [{"hours": 1, "rate": 1, "case_id": b["case"]}]}),
+        ("post", "/api/v1/billing", {"number": "A-1", "client_id": b["client"],
+                                     "items": [{"description": "x", "hours": 1, "rate": 1}]}),
+        ("post", "/api/v1/billing", {"number": "A-2", "items": [{"description": "x", "hours": 1, "rate": 1,
+                                                                 "case_id": b["case"]}]}),
         ("post", "/api/v1/documents", {"name": "x.pdf", "case_id": b["case"]}),
         ("post", "/api/v1/calendar", {"title": "x", "date": "2027-01-01T09:00:00", "case_id": b["case"]}),
         ("post", "/api/v1/calendar", {"title": "x", "date": "2027-01-01T09:00:00", "lawyer_id": b["assoc"]}),

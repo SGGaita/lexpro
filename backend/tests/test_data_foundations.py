@@ -82,7 +82,7 @@ def test_invoice_totals_are_exact(ctx):
     make_firm(ctx, "Firm", [("p@firm.ke", m.UserRole.partner)])
     c = ctx["client"]
     sign_in(c, "p@firm.ke")
-    r = c.post("/api/v1/billing", json={"number": "FN-1", "items": [
+    r = c.post("/api/v1/billing", json={"number": "FN-1", "vat_rate": 0, "items": [
         {"description": "Drafting", "hours": 1.5, "rate": 3333.33},   # 4999.995 -> 5000.00
         {"description": "Filing", "hours": 1, "rate": 0.1},
         {"description": "Copies", "hours": 1, "rate": 0.2},
@@ -93,8 +93,8 @@ def test_invoice_totals_are_exact(ctx):
     assert sorted(i["amount"] for i in body["items"]) == [0.1, 0.2, 5000.0]
 
     inv = body["id"]
-    r = c.put(f"/api/v1/billing/{inv}", json={"paid": 5000.30}, headers=CSRF)
-    assert r.json()["status"] == "Paid"
+    r = c.post(f"/api/v1/billing/{inv}/payments", json={"amount": 5000.30, "method": "M-Pesa"}, headers=CSRF)
+    assert r.json()["status"] == "Paid" and r.json()["balance"] == 0
 
 
 def test_time_entry_amount_is_exact(ctx):
@@ -170,7 +170,7 @@ def _seed(c, n, tag):
         case = c.post("/api/v1/cases", json={"title": f"{tag} case {i}", "client_id": cl,
                                              "assigned_user_id": staff}, headers=CSRF).json()["id"]
         c.post("/api/v1/billing", json={"number": f"{tag}-{i}", "client_id": cl,
-                                        "items": [{"hours": 1, "rate": 100, "case_id": case}]}, headers=CSRF)
+                                        "items": [{"description": "Work", "hours": 1, "rate": 100, "case_id": case}]}, headers=CSRF)
         c.post("/api/v1/documents", json={"name": f"{tag} doc {i}", "case_id": case}, headers=CSRF)
         c.post("/api/v1/calendar", json={"title": f"{tag} ev {i}", "date": "2027-02-01T09:00:00",
                                          "case_id": case, "lawyer_id": staff}, headers=CSRF)

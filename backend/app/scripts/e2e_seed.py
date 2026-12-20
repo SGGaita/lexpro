@@ -14,6 +14,7 @@ from app.migrate import run_migrations
 from app.models import Tenant, User, UserRole
 
 EMAIL = os.getenv("E2E_EMAIL", "e2e.associate@lexpro.test")
+ACCOUNTS_EMAIL = os.getenv("E2E_ACCOUNTS_EMAIL", "e2e.accounts@lexpro.test")
 PASSWORD = os.getenv("E2E_PASSWORD", "Smoke-Test-Pass-2027")
 
 
@@ -30,8 +31,10 @@ async def main() -> None:
         await db.flush()
         db.add(User(tenant_id=firm.id, name="Smoke Associate", email=EMAIL,
                     hashed_password=hash_password(PASSWORD), role=UserRole.associate))
+        db.add(User(tenant_id=firm.id, name="Smoke Accounts", email=ACCOUNTS_EMAIL,
+                    hashed_password=hash_password(PASSWORD), role=UserRole.accounts))
         await db.commit()
-    print(f"Seeded {EMAIL}")
+    print(f"Seeded {EMAIL} and {ACCOUNTS_EMAIL}")
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@ const navItems = [
   { label: "Time Tracking", href: "/time-tracking", perms: ["time.record", "time.view_all"] },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ inDrawer = false, onNavigate }) {
   const router = useRouter();
   const { currentTenant, tenants, stats, currentUser, logout, can } = useApp();
   const [anchorEl, setAnchorEl] = useState(null);
@@ -32,7 +32,8 @@ export default function Sidebar() {
         borderRight: "1px solid var(--border)",
         display: "flex",
         flexDirection: "column",
-        position: "fixed",
+        // Fixed on wide screens; inside a slide-out drawer on phones (see Layout).
+        position: inDrawer ? "relative" : "fixed",
         left: 0,
         top: 0,
         zIndex: 100,
@@ -107,7 +108,7 @@ export default function Sidebar() {
           const badgeCount =
             label === "Billing" ? stats?.overdueInvoices || 0 : label === "Calendar" ? stats?.upcomingHearings || 0 : 0;
           return (
-            <Link key={href} href={href} passHref>
+            <Link key={href} href={href} passHref onClick={onNavigate}>
               <Box
                 sx={{
                   display: "flex",

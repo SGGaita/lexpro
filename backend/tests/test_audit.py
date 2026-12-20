@@ -25,8 +25,10 @@ def test_every_client_data_write_is_audited(ctx):
     case = c.post("/api/v1/cases", json={"title": "Wanjiru v. KRA", "client_id": cl, "fee": 150000}, headers=CSRF).json()["id"]
     c.put(f"/api/v1/cases/{case}", json={"status": "Pending"}, headers=CSRF)
     inv = c.post("/api/v1/billing", json={"number": "FN-1", "client_id": cl,
-                                          "items": [{"hours": 2, "rate": 10000}]}, headers=CSRF).json()["id"]
-    c.put(f"/api/v1/billing/{inv}", json={"paid": 20000}, headers=CSRF)
+                                          "items": [{"description": "Advice", "hours": 2, "rate": 10000}]},
+                 headers=CSRF).json()["id"]   # 20,000 + 16% VAT = 23,200
+    c.post(f"/api/v1/billing/{inv}/payments", json={"amount": 20000, "method": "M-Pesa", "reference": "QX12AB"},
+           headers=CSRF)
     doc = c.post("/api/v1/documents", json={"name": "Plaint.pdf", "case_id": case}, headers=CSRF).json()["id"]
     ev = c.post("/api/v1/calendar", json={"title": "Mention", "date": "2027-03-01T09:00:00", "case_id": case},
                 headers=CSRF).json()["id"]
@@ -47,7 +49,7 @@ def test_every_client_data_write_is_audited(ctx):
     for entity in ("client", "case", "event", "time_entry"):
         for action in ("create", "update", "delete"):
             assert (entity, action) in seen, f"missing {entity} {action}; saw {sorted(seen)}"
-    for expected in [("invoice", "create"), ("invoice", "update"), ("invoice_item", "create"),
+    for expected in [("invoice", "create"), ("invoice", "update"), ("invoice_item", "create"), ("payment", "create"),
                      ("document", "create"), ("document", "delete"), ("kyc", "create"), ("kyc", "update")]:
         assert expected in seen, expected
 
@@ -57,7 +59,7 @@ def test_every_client_data_write_is_audited(ctx):
     assert upd["user_id"] == admin_id and upd["user_name"] == "admin"
     assert upd["ip_address"] and upd["user_agent"]
     paid = events(c, entity_type="invoice", action="update")[0]["changes"]
-    assert paid["paid"] == ["0.00", "20000.00"] and paid["status"] == ["Pending", "Paid"]
+    assert paid["paid"] == ["0.00", "20000.00"] and paid["status"] == ["Pending", "Partial"]
     created = events(c, entity_type="case", action="create")[0]
     assert created["entity_label"] == "Wanjiru v. KRA" and created["changes"]["fee"] == "150000.00"
 
