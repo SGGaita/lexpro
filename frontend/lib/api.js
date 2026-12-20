@@ -9,6 +9,8 @@ function getBaseUrl() {
   return process.env.NEXT_PUBLIC_API_URL || "/api/v1";
 }
 
+import { captureApiError } from "./monitoring";
+
 // Sessions live in httpOnly cookies set by the API: nothing here can read a token.
 // Every call sends the cookies plus a CSRF header, and a 401 triggers one silent refresh.
 // Lists are paged by the API (default 100, max 500; total in X-Total-Count).
@@ -72,8 +74,13 @@ async function request(method, path, body = null) {
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: "Request failed" }));
+    const requestId = res.headers.get("X-Request-ID");
     const detail = typeof err.detail === "string" ? err.detail : `HTTP ${res.status}`;
-    throw new ApiError(detail, res.status);
+    // Server errors show a reference the firm can quote to support; it matches the server log.
+    const error = new ApiError(res.status >= 500 && requestId ? `${detail} (ref ${requestId.slice(-8)})` : detail, res.status);
+    error.requestId = requestId;
+    captureApiError(error, requestId);
+    throw error;
   }
 
   if (res.status === 204) return null;

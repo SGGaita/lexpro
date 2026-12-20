@@ -1,0 +1,60 @@
+name: Nightly backup
+
+# Encrypted pg_dump of production to Cloudflare R2, kept RETENTION_DAYS (30).
+# Needs (Settings → Secrets and variables → Actions):
+#   secrets: BACKUP_DATABASE_URL (Neon *unpooled* URL), BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY
+#   variables: BACKUP_AGE_RECIPIENT (age public key), BACKUP_S3_ENDPOINT, BACKUP_DEST (s3://bucket/prefix)
+on:
+  schedule:
+    - cron: "17 1 * * *"     # 04:17 in Nairobi
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check configuration
+        id: cfg
+        env:
+          URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          DEST: ${{ vars.BACKUP_DEST }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$RECIPIENT" ] || [ -z "$DEST" ]; then
+            echo "::warning::Backups are not configured yet (see docs/OPERATIONS.md). Skipping."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install Postgres 17 client and age
+        if: steps.cfg.outputs.ready == 'true'
+        run: |
+          sudo apt-get install -y -q postgresql-common age
+          yes | sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh > /dev/null
+          sudo apt-get install -y -q postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Back up
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          BACKUP_DEST: ${{ vars.BACKUP_DEST }}
+          S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          RETENTION_DAYS: ${{ vars.BACKUP_RETENTION_DAYS || '30' }}
+        run: ops/backup.sh
+      - name: Raise an issue if the backup failed
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create -R "$GITHUB_REPOSITORY" --title "Nightly backup failed $(date -u +%F)" \
+            --body "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

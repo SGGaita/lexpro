@@ -37,6 +37,17 @@ def _config(connection: Connection) -> Config:
     return cfg
 
 
+_HEAD = None
+
+
+def head_revision() -> str:
+    global _HEAD
+    if _HEAD is None:
+        cfg = Config(str(ALEMBIC_INI))
+        _HEAD = ScriptDirectory.from_config(cfg).get_current_head()
+    return _HEAD
+
+
 def _upgrade(connection: Connection) -> None:
     cfg = _config(connection)
     tables = set(inspect(connection).get_table_names())
