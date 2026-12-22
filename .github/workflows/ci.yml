@@ -42,7 +42,11 @@ jobs:
       - name: Security scan (bandit, pip-audit)
         run: |
           bandit -q -r app -ll
-          pip-audit -r requirements.txt --progress-spinner off
+          # GHSA-rr9w-vmjp-9cg9 (Pillow 13.0.0, ImageMath overflow via crafted TIFF):
+          # Pillow comes in only through reportlab for drawing PDFs; LexPro never
+          # opens user images or uses ImageMath. No fixed release yet. Remove this
+          # ignore as soon as Pillow ships a fix (Dependabot will open the PR).
+          pip-audit -r requirements.txt --progress-spinner off --ignore-vuln GHSA-rr9w-vmjp-9cg9
       - name: Migrations build the models' schema and reverse cleanly
         env:
           DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
